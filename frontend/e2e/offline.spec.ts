@@ -348,7 +348,7 @@ test('FE-I2 (c): finalizar un control con respuesta de 6 s termina sin falso err
  await enter(page,adminAccount);await page.goto('/calidad/'+control.id);
  await page.getByRole('button',{name:/^Pruebas/}).click();
  await page.getByLabel('Criterio',{exact:true}).fill('Humedad');await page.getByLabel('Valor esperado',{exact:true}).fill('Entre 7 y 9');
- await page.getByLabel('Valor obtenido',{exact:true}).fill('8');await page.getByLabel('Unidad',{exact:true}).fill('%');
+ await page.getByLabel('Valor obtenido',{exact:true}).fill('8');await page.getByLabel('Unidad',{exact:true}).selectOption('%');
  await page.getByRole('button',{name:'Agregar prueba',exact:true}).click();
  await expect(page.locator('.mini-cards')).toContainText('Humedad');
  await page.route('**/api/quality/controls/*/finish',async route=>{if(route.request().method()!=='POST')return route.continue();await sleep(6000);await route.continue();});
@@ -397,7 +397,7 @@ test('FE-I2 (fila 8): un comando de Quality que nunca responde avisa a los ~8 s 
  await enter(page,adminAccount);await page.goto('/calidad/'+control.id);
  await page.getByRole('button',{name:/^Pruebas/}).click();
  await page.getByLabel('Criterio',{exact:true}).fill('Humedad');await page.getByLabel('Valor esperado',{exact:true}).fill('Entre 7 y 9');
- await page.getByLabel('Valor obtenido',{exact:true}).fill('8');await page.getByLabel('Unidad',{exact:true}).fill('%');
+ await page.getByLabel('Valor obtenido',{exact:true}).fill('8');await page.getByLabel('Unidad',{exact:true}).selectOption('%');
  const keys:string[]=[];
  await page.route('**/api/quality/controls/*/tests',async route=>{
   if(route.request().method()!=='POST')return route.continue();

@@ -57,7 +57,7 @@ test('evaluación, falla, reevaluación y PDF desde Angular con permisos reales'
   await unfold(page,'Pruebas');await page.getByLabel('Criterio',{exact:true}).fill('Uniformidad de fibra');
   await page.getByLabel('Valor esperado',{exact:true}).fill('Mayor o igual a 95');
   await page.getByLabel('Valor obtenido',{exact:true}).fill('89');
-  await page.getByLabel('Unidad',{exact:true}).fill('%');
+  await page.getByLabel('Unidad',{exact:true}).selectOption('%');
   await page.getByRole('button',{name:'Con falla',exact:true}).click();
   await page.getByRole('button',{name:'Agregar prueba'}).click();
   await expect(page.getByText('Prueba registrada',{exact:true})).toBeVisible();
@@ -92,7 +92,7 @@ test('evaluación, falla, reevaluación y PDF desde Angular con permisos reales'
   await unfold(page,'Pruebas');await page.getByLabel('Criterio',{exact:true}).fill('Uniformidad de fibra');
   await page.getByLabel('Valor esperado',{exact:true}).fill('Mayor o igual a 95');
   await page.getByLabel('Valor obtenido',{exact:true}).fill('98');
-  await page.getByLabel('Unidad',{exact:true}).fill('%');
+  await page.getByLabel('Unidad',{exact:true}).selectOption('%');
   await page.getByRole('button',{name:'Agregar prueba'}).click();
   await expect(page.getByText('Prueba registrada',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Finalizar control',exact:true}).click();
@@ -344,7 +344,7 @@ test('descarte, alerta derivada y revisión preventiva completa desde Angular',a
     await unfold(page,'Pruebas');await page.getByLabel('Criterio',{exact:true}).fill('Humedad de la fibra');
     await page.getByLabel('Valor esperado',{exact:true}).fill('Entre 7 y 9');
     await page.getByLabel('Valor obtenido',{exact:true}).fill(failed?'13':'8');
-    await page.getByLabel('Unidad',{exact:true}).fill('%');
+    await page.getByLabel('Unidad',{exact:true}).selectOption('%');
     if(failed) await page.getByRole('button',{name:'Con falla',exact:true}).click();
     await page.getByRole('button',{name:'Agregar prueba'}).click();
     await expect(page.getByText('Prueba registrada',{exact:true})).toBeVisible();

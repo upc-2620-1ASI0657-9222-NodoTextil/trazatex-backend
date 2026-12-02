@@ -102,11 +102,8 @@
   <form class="trace-search" (submit)="$event.preventDefault(); buscar()" role="search">
     <div class="search-field">
       <app-icon name="search" [size]="16" />
-      <input class="input" name="lote" list="lot-ids" [ngModel]="query()" (ngModelChange)="query.set($event)"
-        placeholder="Buscar por nombre o Traceability ID" aria-label="Buscar lote" />
-      <datalist id="lot-ids">
-        @for (id of sugerencias(); track id) { <option [value]="id">{{ store.nombreLote(id) }}</option> }
-      </datalist>
+      <app-sugerido nombre="lote" [opciones]="sugerencias()" [ngModel]="query()" (ngModelChange)="query.set($event)"
+        [ngModelOptions]="{ standalone: true }" placeholder="Buscar por nombre o código de lote" etiqueta="Buscar lote" />
     @if (query()) { <button type="button" class="btn btn--ghost" aria-label="Limpiar búsqueda" (click)="query.set('')"><app-icon name="x" [size]="16" /></button> }
     </div>
     <button class="btn btn--primary" type="submit">Trazar</button>

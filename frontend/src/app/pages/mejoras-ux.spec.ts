@@ -6,6 +6,10 @@ import { StoreService } from '../core/store.service';
 import { fakeIndexedDB } from '../testing/fake-indexeddb';
 import { CompositionEditorComponent, DividirLoteDialog } from './lotes/lote-dialogs';
 import { NotificacionesPage } from './notificaciones.page';
+import { Component } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { SugeridoComponent, sugerencia } from '../shared/sugerido.component';
+import { diaLocal, errorKilos } from '../shared/validaciones';
 
 class FakeApi {
   readonly calls: string[] = [];
@@ -166,6 +170,95 @@ describe('Punto 11: porcentajes de la composición', () => {
     escribir(0, 33.33); escribir(1, 33.33);
     fixture.detectChanges();
     expect(c.total()).not.toBe(100);
+  });
+});
+
+@Component({
+  imports: [FormsModule, SugeridoComponent],
+  template: '<app-sugerido [opciones]="opciones" [(ngModel)]="valor" etiqueta="Proveedor" />',
+})
+class Anfitrion {
+  opciones = ['Comunidad Puno', 'Cooperativa Piura'];
+  valor = '';
+}
+
+describe('Punto 5: sugerencias tenues que solo se aceptan con Tab', () => {
+  async function montar() {
+    const fixture = TestBed.createComponent(Anfitrion);
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    const escribir = async (v: string) => {
+      input.dispatchEvent(new Event('focus'));
+      input.value = v;
+      input.setSelectionRange(v.length, v.length);
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const tab = async (shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true });
+      input.dispatchEvent(event);
+      await fixture.whenStable();
+      return event;
+    };
+    const fantasma = () => fixture.nativeElement.querySelector('.fantasma .resto')?.getAttribute('data-texto') ?? '';
+    return { fixture, input, escribir, tab, fantasma, host: fixture.componentInstance };
+  }
+
+  it('muestra la continuación sin cambiar el valor y la acepta con Tab', async () => {
+    const { input, escribir, tab, fantasma, host } = await montar();
+    await escribir('comu');
+    expect(fantasma()).toBe('nidad Puno');
+    expect(host.valor).toBe('comu');
+    const evento = await tab();
+    expect(evento.defaultPrevented).toBe(true);
+    expect(host.valor).toBe('Comunidad Puno');
+    expect(input.value).toBe('Comunidad Puno');
+    expect((await tab()).defaultPrevented).toBe(false);
+  });
+
+  it('nunca completa al salir del campo, con Mayús+Tab ni con el campo vacío', async () => {
+    const { input, escribir, tab, fantasma, host } = await montar();
+    await escribir('');
+    expect(fantasma()).toBe('');
+    expect((await tab()).defaultPrevented).toBe(false);
+    await escribir('Coop');
+    expect((await tab(true)).defaultPrevented).toBe(false);
+    input.dispatchEvent(new Event('blur'));
+    expect(host.valor).toBe('Coop');
+  });
+
+  it('ignora tildes y mayúsculas al buscar la continuación', () => {
+    expect(sugerencia('algodon p', ['Algodón Pima'])).toBe('Algodón Pima');
+    expect(sugerencia('Lana', ['Lana'])).toBe('');
+  });
+});
+
+describe('Punto 5: pesos y fechas', () => {
+  it('exige al menos 0,1 kg y respeta los 3 decimales del backend', () => {
+    expect(errorKilos(0.1)).toBe('');
+    expect(errorKilos(33.334)).toBe('');
+    expect(errorKilos(0.01)).toContain('0,1');
+    expect(errorKilos(0)).toContain('0,1');
+    expect(errorKilos(null)).toContain('0,1');
+    expect(errorKilos(1.2345)).toContain('3 decimales');
+  });
+
+  it('da la fecha local en el formato de los campos date', () => {
+    expect(diaLocal(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
+  });
+});
+
+describe('Punto 5: reparto inicial de la división', () => {
+  afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+  it('propone cantidades en pasos de 0,1 kg que suman el total del padre', async () => {
+    await preparar();
+    const fixture = TestBed.createComponent(DividirLoteDialog);
+    fixture.componentRef.setInput('lote', lote('TT-1', 'c1', { cantidadKg: 100 }));
+    fixture.detectChanges();
+    fixture.componentInstance.add();
+    expect(fixture.componentInstance.hijos()).toEqual([33.4, 33.3, 33.3]);
+    expect(fixture.componentInstance.cuadra()).toBe(true);
   });
 });
 

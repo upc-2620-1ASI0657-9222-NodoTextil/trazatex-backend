@@ -5,11 +5,13 @@ import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
+import { SugeridoComponent } from '../../shared/sugerido.component';
+import { errorKilos } from '../../shared/validaciones';
 import { tonoFalla } from './fallas.page';
 
 @Component({
   selector: 'app-falla-detalle',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (falla() && !store.lote(falla()!.loteId)) {
@@ -73,8 +75,8 @@ import { tonoFalla } from './fallas.page';
             <app-fold n="02" title="Registro y decisión" [summary]="estado">
               @if (gestiona && !f.estado) {
                 <div class="form-grid" [appDraft]="draft">
-                  <label class="field span-all"><span>Causa</span><input class="input" [(ngModel)]="causa" placeholder="p. ej. tensión excesiva en tejido" /></label>
-                  <label class="field"><span>Cantidad afectada (kg)</span><input class="input num" type="number" min="0" [max]="lote.cantidadKg" [(ngModel)]="cantidad" /></label>
+                  <label class="field span-all"><span>Causa</span><app-sugerido [opciones]="causas()" [(ngModel)]="causa" placeholder="p. ej. tensión excesiva en tejido" /></label>
+                  <label class="field"><span>Cantidad afectada (kg)</span><input class="input num" type="number" min="0.1" step="0.1" [max]="lote.cantidadKg" [(ngModel)]="cantidad" /></label>
                   <label class="field span-all"><span>Observaciones <small class="muted">(internas, siempre privadas)</small></span><textarea class="textarea" [(ngModel)]="observaciones"></textarea></label>
                 </div>
                 @if (error()) {<p class="err" role="alert" style="margin-top:.5rem">{{ error() }}</p>}
@@ -186,6 +188,7 @@ export class FallaDetallePage {
   readonly candidatos = computed(() => this.store.relacionadosDerivados(this.falla()!.loteId));
   readonly confirmarDescarte = signal(false);
   readonly error = signal('');
+  readonly causas = computed(() => [...new Set(this.store.fallas().map((f) => f.causa).filter(Boolean))]);
   causa = '';
   cantidad: number | null = null;
   observaciones = '';
@@ -222,13 +225,13 @@ export class FallaDetallePage {
     this.causa = value.causa; this.cantidad = value.cantidad; this.observaciones = value.observaciones;
   });
   async guardar() {
-    if (!this.causa.trim() || this.cantidad === null || this.cantidad <= 0) {
-      this.error.set('Registra la causa y una cantidad afectada mayor que cero.');
+    if (!this.causa.trim() || this.cantidad === null || errorKilos(this.cantidad)) {
+      this.error.set('Registra la causa y una cantidad afectada de al menos 0,1 kg.');
       return false;
     }
     const lote = this.store.lote(this.falla()!.loteId)!;
-    if (this.cantidad !== null && (this.cantidad <= 0 || this.cantidad > lote.cantidadKg))
-      { this.error.set(`La cantidad afectada debe estar entre 0 y ${lote.cantidadKg} kg.`); return false; }
+    if (this.cantidad > lote.cantidadKg)
+      { this.error.set(`La cantidad afectada debe estar entre 0,1 y ${lote.cantidadKg} kg.`); return false; }
     this.error.set('');
     const result = await this.store.actualizarFalla(this.id(), { causa: this.causa || undefined, cantidadAfectadaKg: this.cantidad ?? undefined, observaciones: this.observaciones || undefined });
     if (!result.ok) return false;
@@ -238,7 +241,7 @@ export class FallaDetallePage {
   }
   async reevaluar() {
     const algo = !!this.causa.trim() || this.cantidad !== null || !!this.observaciones.trim();
-    const completo = !!this.causa.trim() && this.cantidad !== null && this.cantidad > 0;
+    const completo = !!this.causa.trim() && this.cantidad !== null && !errorKilos(this.cantidad);
     const mensaje = algo && !completo
       ? 'Hay datos del registro sin guardar (para guardarlos hacen falta la causa y una cantidad mayor que cero). Reevaluar no los exige. ¿Enviar el lote a reevaluación sin guardarlos? Seguirá bloqueado hasta finalizar el nuevo control.'
       : '¿Enviar el lote a reevaluación? Seguirá bloqueado hasta finalizar el nuevo control.';

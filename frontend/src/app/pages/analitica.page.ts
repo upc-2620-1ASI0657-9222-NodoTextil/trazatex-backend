@@ -33,8 +33,8 @@ function date(days = 0) {
     <div class="page">
       <p class="page-lead">Indicadores calculados con los registros de Producción y Calidad de {{ store.nombreEmpresa(session.empresaId()) }}.</p>
       <form class="filters" (ngSubmit)="load()">
-        <label class="field"><span>Desde</span><input class="input" type="date" name="from" [(ngModel)]="from" required /></label>
-        <label class="field"><span>Hasta</span><input class="input" type="date" name="to" [(ngModel)]="to" [min]="from" required /></label>
+        <label class="field"><span>Desde</span><input class="input" type="date" name="from" [(ngModel)]="from" [max]="to || hoy" required /></label>
+        <label class="field"><span>Hasta</span><input class="input" type="date" name="to" [(ngModel)]="to" [min]="from" [max]="hoy" required /></label>
         <button class="btn btn--primary" type="submit" [disabled]="loading()">Consultar</button>
         <button class="btn btn--ghost" type="button" (click)="period(0)" [disabled]="loading()">Hoy</button>
         <button class="btn btn--ghost" type="button" (click)="period(6)" [disabled]="loading()">7 días</button>
@@ -108,13 +108,14 @@ export class AnaliticaPage {
   readonly tabs=[{id:'calidad',label:'Calidad'},{id:'fallas',label:'Fallas'},{id:'tiempos',label:'Tiempos'},{id:'perdidas',label:'Pérdidas'}];
   readonly totalLots=computed(() => this.data()?.quality.reduce((n,r) => n+r.count,0) ?? 0);
   readonly totalFailures=computed(() => this.data()?.failureCauses.reduce((n,r) => n+r.count,0) ?? 0);
-  from=date(-29); to=date();
+  from=date(-29); to=date(); readonly hoy=date();
   constructor() { void this.load(); }
   percentage(status:string) { return this.data()?.quality.find(r => r.status===status)?.percentage ?? 0; }
   period(days:number) { this.from=date(-days); this.to=date(); void this.load(); }
   async load() {
     if(this.loading()) return;
     if(!this.from || !this.to || this.to<this.from) { this.error.set('Selecciona un periodo válido: Hasta debe ser igual o posterior a Desde.'); return; }
+    if(this.to>this.hoy) { this.error.set('El periodo no puede terminar en una fecha futura.'); return; }
     if(daysBetween(this.from,this.to) > MAX_DAYS) { this.error.set('El periodo no puede superar '+MAX_DAYS+' días. Acorta las fechas.'); return; }
     this.loading.set(true); this.error.set('');
     try { this.data.set(await this.api.request<Summary>('GET','/analytics/summary?from='+this.from+'&to='+this.to)); }

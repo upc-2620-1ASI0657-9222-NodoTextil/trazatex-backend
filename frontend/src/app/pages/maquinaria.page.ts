@@ -6,10 +6,11 @@ import { SessionService } from '../core/session.service';
 import { StoreService } from '../core/store.service';
 import { DENSITY, SubnavItem, paginar } from '../shared/density';
 import { SHARED, UiService } from '../shared/ui';
+import { SugeridoComponent } from '../shared/sugerido.component';
 
 @Component({
   selector: 'app-maquinaria',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page page--maquinaria">
@@ -82,10 +83,7 @@ import { SHARED, UiService } from '../shared/ui';
         <div class="form-grid">
           <label class="field"><span>Código interno</span><input class="input" [(ngModel)]="f.codigo" placeholder="MQ-001" /></label>
           <label class="field"><span>Nombre</span><input class="input" [(ngModel)]="f.nombre" /></label>
-          <label class="field"><span>Tipo</span><input class="input" list="tipos-maquina" [(ngModel)]="f.tipo" placeholder="Selecciona o escribe" />
-            <datalist id="tipos-maquina">
-              @for (tipo of tiposConocidos(); track tipo) { <option [value]="tipo"></option> }
-            </datalist>
+          <label class="field"><span>Tipo</span><app-sugerido [opciones]="tiposConocidos()" [(ngModel)]="f.tipo" placeholder="p. ej. Hiladora" />
           </label>
         </div>
         @if (error()) {<p class="err" role="alert" style="margin-top:.6rem">{{ error() }}</p>}

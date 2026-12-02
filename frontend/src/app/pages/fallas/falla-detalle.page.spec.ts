@@ -83,6 +83,6 @@ describe('Enviar a reevaluación no exige datos (FE-M12, US26 esc. 2)', () => {
     page.cantidad = 500;
     await page.reevaluar();
     expect(reevaluar).not.toHaveBeenCalled();
-    expect(page.error()).toContain('entre 0 y 100 kg');
+    expect(page.error()).toContain('entre 0,1 y 100 kg');
   });
 });

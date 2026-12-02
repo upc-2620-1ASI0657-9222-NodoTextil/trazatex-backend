@@ -43,7 +43,8 @@ export const MATERIALES = [
   'Tela piqué',
   'Prenda final',
 ] as const;
-export type TipoMaterial = (typeof MATERIALES)[number];
+/** Texto libre: MATERIALES solo aporta sugerencias iniciales. */
+export type TipoMaterial = string;
 
 export interface Evidencia {
   status?: string;

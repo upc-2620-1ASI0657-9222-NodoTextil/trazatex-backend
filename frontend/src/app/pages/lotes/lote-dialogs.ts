@@ -14,23 +14,24 @@ import { Router } from '@angular/router';
 import { Componente, Evidencia, Lote, MATERIALES, TipoMaterial } from '../../core/models';
 import { StoreService, ahora } from '../../core/store.service';
 import { DENSITY } from '../../shared/density';
+import { SugeridoComponent } from '../../shared/sugerido.component';
+import { diaLocal, errorKilos } from '../../shared/validaciones';
 import { SHARED, UiService } from '../../shared/ui';
 
 @Component({
   selector: 'app-composition-editor',
-  imports: [...SHARED, FormsModule],
+  imports: [...SHARED, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ce">
       @for (c of rows(); track $index; let i = $index) {
         <div class="ce-row">
-          <input
-            class="input"
-            list="composiciones-conocidas" maxlength="80"
+          <app-sugerido
+            [opciones]="sugerencias()" [maxlength]="80"
             [ngModel]="c.nombre"
             (ngModelChange)="set(i, 'nombre', $event)"
             placeholder="Componente (p. ej. Algodón Pima)"
-            [attr.aria-label]="'Componente ' + (i + 1)"
+            [etiqueta]="'Componente ' + (i + 1)"
           />
           <div class="pct">
             <input
@@ -57,11 +58,6 @@ import { SHARED, UiService } from '../../shared/ui';
           </button>
         </div>
       }
-      <datalist id="composiciones-conocidas">
-        @for (nombre of sugerencias(); track nombre) {
-          <option [value]="nombre"></option>
-        }
-      </datalist>
       <div class="sum-line" [class.ok]="total() === 100" [class.bad]="total() !== 100">
         <button class="btn btn--bare btn--sm" type="button" (click)="add()">
           <app-icon name="plus" [size]="14" /> Agregar componente
@@ -159,7 +155,7 @@ export class CompositionEditorComponent {
 
 @Component({
   selector: 'app-nuevo-lote',
-  imports: [...SHARED, ...DENSITY, FormsModule, CompositionEditorComponent],
+  imports: [...SHARED, ...DENSITY, FormsModule, CompositionEditorComponent, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .suggested-name {
@@ -219,23 +215,20 @@ export class CompositionEditorComponent {
               </label>
               <label class="field">
                 <span>Tipo de material</span>
-                <select
-                  class="select"
+                <app-sugerido
+                  [opciones]="materiales()" [maxlength]="100"
                   [ngModel]="material"
                   (ngModelChange)="cambiarMaterial($event)"
-                  name="material"
-                >
-                  @for (m of materiales(); track m) {
-                    <option [value]="m">{{ m }}</option>
-                  }
-                </select>
+                  nombre="material"
+                  placeholder="p. ej. Fibra de alpaca"
+                />
               </label>
               <label class="field">
                 <span>Cantidad (kg)</span>
                 <input
                   class="input num"
                   type="number"
-                  min="0"
+                  min="0.1"
                   step="0.1"
                   [(ngModel)]="cantidad"
                   name="cantidad"
@@ -243,33 +236,21 @@ export class CompositionEditorComponent {
               </label>
               <label class="field">
                 <span>Proveedor <small class="muted">(opcional)</small></span>
-                <input
-                  class="input"
-                  list="proveedores-conocidos"
+                <app-sugerido
+                  [opciones]="proveedoresConocidos()"
                   [(ngModel)]="proveedor"
-                  name="proveedor"
-                  placeholder="Buscar o escribir proveedor"
+                  nombre="proveedor"
+                  placeholder="Escribe el proveedor"
                 />
-                <datalist id="proveedores-conocidos">
-                  @for (valor of proveedoresConocidos(); track valor) {
-                    <option [value]="valor"></option>
-                  }
-                </datalist>
               </label>
               <label class="field">
                 <span>Origen geográfico</span>
-                <input
-                  class="input"
-                  list="origenes-conocidos"
+                <app-sugerido
+                  [opciones]="origenesConocidos()"
                   [(ngModel)]="origen"
-                  name="origen"
+                  nombre="origen"
                   placeholder="Distrito, región"
                 />
-                <datalist id="origenes-conocidos">
-                  @for (valor of origenesConocidos(); track valor) {
-                    <option [value]="valor"></option>
-                  }
-                </datalist>
               </label>
               <label class="field span-all">
                 <span>Características técnicas de recepción</span>
@@ -285,7 +266,7 @@ export class CompositionEditorComponent {
           @case (1) {
             <div class="field">
               <span>Composición (debe sumar 100 %)</span>
-              <app-composition-editor [rows]="comp()" (rowsChange)="comp.set($event)" />
+              <app-composition-editor [rows]="comp()" (rowsChange)="editarComposicion($event)" />
             </div>
             <div class="field">
               <span>Evidencia fotográfica <small class="muted">(opcional)</small></span>
@@ -346,7 +327,8 @@ export class NuevoLoteDialog {
   readonly closed = output<void>();
   readonly pasos = ['Material', 'Composición y evidencia', 'Revisar y confirmar'];
   readonly paso = signal(0);
-  readonly materiales = computed(() => [...new Set([...MATERIALES, ...this.store.misLotes().map(lote => lote.material)])].filter(material => material.startsWith('Fibra') || material.startsWith('Hilo')));
+  // Primero lo que la empresa ya usó; los materiales habituales completan las sugerencias.
+  readonly materiales = computed(() => [...new Set([...this.store.misLotes().map(lote => lote.material), ...MATERIALES])]);
   readonly proveedoresConocidos = computed(() =>
     [
       ...new Set(
@@ -372,10 +354,15 @@ export class NuevoLoteDialog {
   nombreSugerido = () => this.material.replace(/^Fibra de /, '').replace(/^Hilo de /, '').slice(0, 20);
   cambiarMaterial(v: TipoMaterial) {
     this.material = v;
-    if (this.comp().length === 1 && v.startsWith('Fibra de ')) {
-      const nombre = v.replace(/^Fibra de /, '');
+    // La composición se propone a partir del material solo mientras nadie la haya editado.
+    const nombre = v.replace(/^Fibra de /, '').trim();
+    if (!this.composicionEditada && this.comp().length === 1 && v.startsWith('Fibra de ') && nombre)
       this.comp.set([{ nombre, porcentaje: 100 }]);
-    }
+  }
+  private composicionEditada = false;
+  editarComposicion(filas: Componente[]) {
+    this.composicionEditada = true;
+    this.comp.set(filas);
   }
   cantidad: number | null = null;
   proveedor = '';
@@ -390,7 +377,8 @@ export class NuevoLoteDialog {
       if (!(this.nombre.trim() || this.nombreSugerido().trim()))
         return 'Indica el nombre del lote.';
       if ((this.nombre.trim() || this.nombreSugerido()).length > 20) return 'El nombre admite hasta 20 caracteres.';
-      if (!(Number(this.cantidad) > 0)) return 'La cantidad debe ser mayor a 0 kg.';
+      if (!this.material.trim()) return 'Indica el tipo de material.';
+      if (errorKilos(this.cantidad)) return errorKilos(this.cantidad);
       if (!this.origen.trim()) return 'Indica el origen geográfico.';
       if (!this.caracteristicas.trim())
         return 'Registra las características técnicas de recepción.';
@@ -441,7 +429,7 @@ export class NuevoLoteDialog {
   async guardar() {
     const r = await this.store.crearLote({
       nombre: this.nombre.trim() || this.nombreSugerido(),
-      material: this.material,
+      material: this.material.trim(),
       cantidadKg: Number(this.cantidad),
       proveedor: this.proveedor,
       origen: this.origen,
@@ -518,7 +506,7 @@ export class NuevoLoteDialog {
                   <input
                     class="input num"
                     type="number"
-                    min="0"
+                    min="0.1"
                     step="0.1"
                     [ngModel]="q"
                     (ngModelChange)="setQ(i, $event)"
@@ -568,8 +556,8 @@ export class NuevoLoteDialog {
               </p>
             } @else {
               <p class="err" role="alert">
-                La suma de los hijos debe ser exactamente igual al lote padre y cada hijo debe ser
-                mayor a 0.
+                La suma de los hijos debe ser exactamente igual al lote padre y cada hijo debe pesar
+                al menos 0,1 kg.
                 <button type="button" class="btn btn--ghost btn--sm" (click)="corregir()">Corregir cantidades</button>
               </p>
             }
@@ -670,7 +658,7 @@ export class DividirLoteDialog {
   readonly avance = computed(() => (this.lote().cantidadKg > 0 ? Math.min(100, (this.suma() / this.lote().cantidadKg) * 100) : 0));
   cifra(v: number) { return v.toLocaleString('es-PE', { maximumFractionDigits: 3 }); }
   readonly cuadra = computed(
-    () => this.suma() === this.lote().cantidadKg && this.hijos().every((h) => +h > 0),
+    () => this.suma() === this.lote().cantidadKg && this.hijos().every((h) => !errorKilos(h)),
   );
   private clave = (n: string) => n.trim().toLocaleLowerCase('es');
   repetido(i: number) {
@@ -698,10 +686,14 @@ export class DividirLoteDialog {
   setQ(i: number, v: number) {
     this.hijos.update((h) => h.map((x, j) => (j === i ? +v : x)));
   }
+  // Reparte en pasos de 0,1 kg; si el padre tiene más decimales, el sobrante va al último hijo.
   private distribuir(count: number) {
-    const total = Math.round(this.lote().cantidadKg * 1000);
-    const each = Math.floor(total / count);
-    this.hijos.set(Array.from({ length: count }, (_, index) => (each + (index < total % count ? 1 : 0)) / 1000));
+    const gramos = Math.round(this.lote().cantidadKg * 1000);
+    const decimas = Math.floor(gramos / 100);
+    const base = Math.floor(decimas / count);
+    const partes = Array.from({ length: count }, (_, i) => (base + (i < decimas % count ? 1 : 0)) * 100);
+    partes[count - 1] += gramos - decimas * 100;
+    this.hijos.set(partes.map((g) => g / 1000));
   }
   add() {
     this.nombres.update(ns => [...ns, '']);
@@ -731,7 +723,7 @@ export class DividirLoteDialog {
 
 @Component({
   selector: 'app-producto-final',
-  imports: [...SHARED, FormsModule],
+  imports: [...SHARED, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog [appDraft]="draft"
@@ -745,7 +737,7 @@ export class DividirLoteDialog {
       </p>
       <div class="form-grid">
         <label class="field span-all"
-          ><span>Distribuidor o comprador</span><input class="input" [(ngModel)]="distribuidor"
+          ><span>Distribuidor o comprador</span><app-sugerido [opciones]="distribuidores()" [(ngModel)]="distribuidor"
         /></label>
         <label class="field"
           ><span>Precio de venta</span
@@ -760,12 +752,13 @@ export class DividirLoteDialog {
         </label>
         <label class="field"
           ><span>Fecha de salida comercial</span
-          ><input class="input" type="date" [(ngModel)]="fecha"
+          ><input class="input" type="date" [min]="registro()" [(ngModel)]="fecha"
         /></label>
         <label class="field"
           ><span>Referencia comercial</span><input class="input" [(ngModel)]="referencia"
         /></label>
       </div>
+      @if (error()) {<p class="err" role="alert" style="margin-top:.6rem">{{ error() }}</p>}
       <ng-container footer>
         <button class="btn btn--ghost" type="button" (click)="closed.emit()">Cancelar</button>
         <button class="btn btn--primary" type="button" (click)="guardar()">
@@ -785,6 +778,9 @@ export class ProductoFinalDialog {
   moneda: 'PEN' | 'USD' = 'PEN';
   fecha = '';
   referencia = '';
+  readonly error = signal('');
+  readonly distribuidores = computed(() => [...new Set(this.store.misLotes().map((l) => l.comercial?.distribuidor).filter(Boolean))]);
+  readonly registro = computed(() => diaLocal(this.lote().fechaRegistro));
   ngOnInit() {
     const c = this.lote().comercial;
     if (!c) return;
@@ -799,6 +795,10 @@ export class ProductoFinalDialog {
     this.distribuidor = value.distribuidor; this.precio = value.precio; this.moneda = value.moneda; this.fecha = value.fecha; this.referencia = value.referencia;
   });
   async guardar() {
+    // La salida puede programarse a futuro, pero no puede ser anterior a la existencia del lote.
+    if (this.fecha && this.registro() && this.fecha < this.registro())
+      return this.error.set('La fecha de salida no puede ser anterior al registro del lote.');
+    this.error.set('');
     const hay = this.distribuidor || this.precio !== null || this.fecha || this.referencia;
     const result = await this.store.actualizarDatosComerciales(
       this.lote().id,

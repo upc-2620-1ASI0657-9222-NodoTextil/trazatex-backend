@@ -174,7 +174,7 @@ test('Quality con previsualización, eliminación real, finalización y PDF auto
   await expect.poll(()=>Number(psql('quality_db',"SELECT count(*) FROM evidence WHERE id='"+photo.id+"'")),{timeout:30000,intervals:[3000]}).toBe(0);
   await page.getByRole('button',{name:/^Pruebas/}).click();
   await page.getByLabel('Criterio',{exact:true}).fill('Resistencia de la fibra');
-  await page.getByLabel('Valor esperado',{exact:true}).fill('Mayor o igual a 28');await page.getByLabel('Valor obtenido',{exact:true}).fill('31');await page.getByLabel('Unidad',{exact:true}).fill('cN/tex');
+  await page.getByLabel('Valor esperado',{exact:true}).fill('Mayor o igual a 28');await page.getByLabel('Valor obtenido',{exact:true}).fill('31');await page.getByLabel('Unidad',{exact:true}).selectOption('cN/tex');
   await page.getByRole('button',{name:'Agregar prueba',exact:true}).click();
   await expect(page.locator('.mini-cards')).toContainText('Resistencia de la fibra');
   await page.getByRole('button',{name:'Finalizar control',exact:true}).click();await page.getByRole('button',{name:'Finalizar como Conforme',exact:true}).click();

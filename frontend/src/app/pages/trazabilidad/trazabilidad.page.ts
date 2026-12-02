@@ -6,6 +6,7 @@ import { ESTADOS_CALIDAD, FASES, Lote } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
+import { SugeridoComponent } from '../../shared/sugerido.component';
 import { GNode, bloques, layout, relacionados } from './genealogy';
 
 type Etapa = 'Fibra' | 'Hilo' | 'Tela' | 'Prenda';
@@ -14,7 +15,7 @@ const etapa = (l: Lote): Etapa =>
 
 @Component({
   selector: 'app-trazabilidad',
-  imports: [...SHARED, FormsModule],
+  imports: [...SHARED, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trazabilidad.page.html',
   styleUrl: './trazabilidad.page.css',
@@ -63,7 +64,12 @@ export class TrazabilidadPage {
     ?? this.visibles()[0]);
   readonly L = computed(() => this.bloque() ? layout(this.store, this.bloque()!.lotes, true) : null);
   readonly idxBloque = computed(() => Math.max(0, this.visibles().findIndex((b) => b.id === this.bloque()?.id)));
-  readonly sugerencias = computed(() => [...new Set(this.visibles().flatMap((b) => b.lotes))].sort());
+  // Se busca por nombre o por código: los dos se ofrecen como sugerencia.
+  readonly sugerencias = computed(() => {
+    const ids = [...new Set(this.visibles().flatMap((b) => b.lotes))].sort();
+    const nombres = ids.map((id) => this.store.lote(id)?.nombre).filter((n): n is string => !!n && n !== '—');
+    return [...new Set([...nombres.sort(), ...ids])];
+  });
   readonly selNode = computed(() => this.L()?.nodes.find((n) => n.id === this.selected()) ?? null);
   readonly selLote = computed(() => this.selNode()?.kind === 'lote' ? this.store.lote(this.selected()) : undefined);
   readonly selProceso = computed(() => this.selNode()?.kind === 'proceso' ? this.store.proceso(this.selected()) : undefined);

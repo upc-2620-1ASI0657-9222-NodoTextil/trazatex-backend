@@ -34,7 +34,9 @@
   background: #fffdf8;
 }
 .search-field app-icon { color: #6c705e; flex: none; }
-.search-field .input {
+.search-field app-sugerido { flex: 1; min-width: 0; }
+.search-field ::ng-deep .fantasma { padding: 0; font-size: .82rem; }
+.search-field ::ng-deep .input {
   height: 2.45rem;
   min-height: 2.45rem;
   padding: .35rem 0;
