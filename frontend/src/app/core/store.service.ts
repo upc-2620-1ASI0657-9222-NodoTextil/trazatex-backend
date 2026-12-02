@@ -103,6 +103,26 @@ export class StoreService {
     const code = this.batchCode(id);
     return this.transferSummaries()[code]?.name ?? this.nombreVisible(code);
   }
+  /** Nombre del lote si esta empresa puede conocerlo (propio o recibido en el detalle de una transferencia). */
+  nombreConocido(id: string): string | undefined {
+    const code = this.batchCode(id);
+    const lote = this.lote(code);
+    const nombre = this.transferSummaries()[code]?.name ?? (this.esPropio(lote) ? lote?.nombre : undefined);
+    return nombre && nombre !== NOMBRE_OCULTO ? nombre : undefined;
+  }
+  /** Rótulo para listas y selectores: el nombre; solo si la privacidad lo oculta queda el código como identificador. */
+  etiquetaLote(id: string): string {
+    return this.nombreConocido(id) ?? 'Lote ' + this.referencia(this.batchCode(id));
+  }
+  /** Un lote que ya salió de la empresa se nombra con el detalle de la transferencia en la que viajó. */
+  solicitarNombres(ids: string[]) {
+    for (const id of ids) {
+      if (this.nombreConocido(id)) continue;
+      const buscado = this.batchId(this.batchCode(id));
+      const transferencia = this.transferencias().find((t) => t.lotesIds.some((l) => this.batchId(this.batchCode(l)) === buscado));
+      if (transferencia) this.requestTransferDetail(transferencia.id);
+    }
+  }
   private nombreVisible(code: string): string {
     const lote = this.lote(code);
     return this.esPropio(lote) ? (lote?.nombre ?? this.referencia(code)) : this.referencia(code);

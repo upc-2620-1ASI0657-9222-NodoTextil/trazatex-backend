@@ -498,7 +498,7 @@ test('genealogía busca datos reales y permite recorrer, filtrar y ampliar el á
   await page.getByRole('link', { name: 'Trazabilidad', exact: true }).click();
   await page.getByLabel('Buscar lote', { exact: true }).fill(batch.traceabilityId);
   await page.getByRole('button', { name: 'Trazar', exact: true }).click();
-  const root = page.locator('button.node.lot').filter({ hasText: batch.traceabilityId });
+  const root = page.locator('button.node.lot[data-node="' + batch.traceabilityId + '"]');
   await expect(root).toHaveCount(1);
   await expect(root).toHaveClass(/is-sel/);
   await expect(page.locator('.trace-detail')).toContainText('Dividido');

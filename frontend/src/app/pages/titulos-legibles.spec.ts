@@ -33,7 +33,7 @@ describe('Calidad y Transferencias: títulos sin UUID largo (FE-I8)', () => {
   }
   afterEach(() => sessionStorage.clear());
 
-  it('la lista de Calidad titula «Evaluación · nombre del lote» y deja el id corto en title', async () => {
+  it('la lista de Calidad titula «Evaluación · nombre del lote» sin códigos en la tarjeta', async () => {
     await preparar();
     store.lotes.set([{ id: 'TT-1', empresaId: 'c1', nombre: 'Algodón de Ica', material: 'Algodón' } as never]);
     store.controles.set([{ id: UUID, loteId: 'TT-1', empresaId: 'c1', tipo: 'Evaluación', inicio: '2026-01-02T10:00:00Z', pruebas: [], evidencias: [] } as never]);
@@ -42,31 +42,32 @@ describe('Calidad y Transferencias: títulos sin UUID largo (FE-I8)', () => {
     fixture.detectChanges();
     const fila = fixture.nativeElement.querySelector('button.row-card') as HTMLElement;
     expect(fila.querySelector('.rc-title')?.textContent?.trim()).toBe('Evaluación · Algodón de Ica');
-    expect(fila.querySelector('.rc-id')?.textContent?.trim()).toBe('9F8E7D6C');
-    expect(fila.getAttribute('title')).toBe('Control 9F8E7D6C');
+    expect(fila.textContent).not.toContain('9F8E7D6C');
     expect(fila.textContent).not.toContain(UUID);
 
     fila.click();
     fixture.detectChanges();
     const cajon = fixture.nativeElement.querySelector('app-drawer') as HTMLElement;
     expect(cajon.querySelector('h2')?.textContent?.trim()).toBe('Evaluación · Algodón de Ica');
-    expect(cajon.querySelector('.label')?.textContent?.trim()).toBe('9F8E7D6C');
+    expect(cajon.querySelector('.label')?.textContent?.trim()).toBe('Control de calidad');
   });
 
-  it('la lista de Transferencias muestra el id corto y lo deja también en title; el diálogo de rechazo no usa el UUID', async () => {
+  it('la tarjeta de Transferencias dice de quién a quién sin códigos; el código va en el detalle', async () => {
     await preparar();
     store.transferencias.set([{ id: UUID, estado: 'Pendiente', origenId: 'c2', destinoId: 'c1', lotesIds: [], inicio: '2026-01-02T10:00:00Z' } as never]);
     const fixture = TestBed.createComponent(TransferenciasPage);
     await fixture.whenStable();
     fixture.detectChanges();
     const fila = fixture.nativeElement.querySelector('button.row-card') as HTMLElement;
-    expect(fila.querySelector('.rc-id')?.textContent?.trim()).toBe('9F8E7D6C');
-    expect(fila.getAttribute('title')).toBe('Transferencia 9F8E7D6C');
+    expect(fila.querySelector('.rc-id')?.textContent?.trim()).toBe('Entrante');
+    expect(fila.querySelector('.rc-title')?.textContent?.trim()).toMatch(/^De .+ a .+$/);
+    expect(fila.textContent).not.toContain('9F8E7D6C');
     expect(fila.textContent).not.toContain(UUID);
 
     fila.click();
     store.loadedTransferDetails.set([UUID]);
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-drawer').textContent).toContain('Código de transferencia: 9F8E7D6C');
     const rechazar = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) => b.textContent?.trim() === 'Rechazar') as HTMLButtonElement;
     rechazar.click();
     fixture.detectChanges();

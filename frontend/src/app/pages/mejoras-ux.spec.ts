@@ -262,6 +262,19 @@ describe('Punto 5: reparto inicial de la división', () => {
   });
 });
 
+describe('Punto 9: nombre antes que código', () => {
+  afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+  it('usa el nombre propio o el del detalle de transferencia, y solo si no puede conocerlo deja el código', async () => {
+    const store = await preparar();
+    store.lotes.set([lote('TT-1', 'c1', { nombre: 'Lote Sur' }) as never, lote('TT-2', 'c2', { nombre: 'Ajeno' }) as never]);
+    expect(store.etiquetaLote('TT-1')).toBe('Lote Sur');
+    expect(store.etiquetaLote('TT-2')).toBe('Lote TT-2');
+    store.transferSummaries.set({ 'TT-2': { name: 'Lote Norte', quantityKg: 1, materialType: 'Fibra' } });
+    expect(store.etiquetaLote('TT-2')).toBe('Lote Norte');
+  });
+});
+
 describe('H8: motivo concreto del bloqueo', () => {
   afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -290,7 +303,18 @@ describe('H1: notificaciones con quién, qué y sobre qué', () => {
     });
     expect(r.actor).toBe('Hilandería Norte');
     expect(r.accion).toBe('envió a tu empresa una transferencia con');
-    expect(r.objeto).toBe('3 lotes: TT-7, TT-8 y 1 más');
+    // Sin nombres todavía no se muestran códigos: solo cuántos lotes son.
+    expect(r.objeto).toBe('3 lotes');
+    store.transferSummaries.set({
+      'TT-7': { name: 'Lote Norte', quantityKg: 1, materialType: 'Fibra' },
+      'TT-8': { name: 'Lote Centro', quantityKg: 1, materialType: 'Fibra' },
+    });
+    const conNombres = page.resumen({
+      id: 'n1', tipo: 'Transferencia entrante', titulo: '', descripcion: '', fecha: new Date().toISOString(),
+      leida: false, para: 'Administrador de Empresa', datos: { transferId: 't9', fromCompanyId: 'c2', batchIds: ['TT-7', 'TT-8', 'TT-9'] },
+      entidad: { tipo: 'transferencia', id: 't9' },
+    });
+    expect(conNombres.objeto).toBe('3 lotes: Lote Norte, Lote Centro y 1 más');
     expect(page.iniciales(r.actor)).toBe('HN');
   });
 

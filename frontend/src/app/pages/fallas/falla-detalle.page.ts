@@ -26,13 +26,14 @@ import { tonoFalla } from './fallas.page';
         <header class="page-head">
           <div>
             <a class="eyebrow" routerLink="/fallas" style="text-decoration:none">Fallas</a>
-            <h2 class="page-title">Falla <app-copy-id [id]="f.id" /></h2>
+            <h2 class="page-title">Falla de {{ store.etiquetaLote(f.loteId) }}</h2>
+            <p class="page-lead">Código de falla: <app-copy-id [id]="f.id" /></p>
             <p class="page-lead">
               Causa: @if (store.puedeVer('causaFalla', f.empresaId)) {<b>{{ f.causa || 'por registrar' }}</b>} @else {<app-priv />} /
               Generada el <span class="num">{{ f.fecha | fecha }}</span>
             </p>
             <p class="page-lead">
-              Lote <app-lot-link [id]="f.loteId" /> <span class="id small muted">{{ f.loteId }}</span> / {{ lote?.material || 'Lote histórico' }} / {{ store.nombreEmpresa(f.empresaId) }} /
+              Lote <app-lot-link [id]="f.loteId" /> <span class="small muted">Código de lote: <span class="id">{{ f.loteId }}</span></span> / {{ lote?.material || 'Lote histórico' }} / {{ store.nombreEmpresa(f.empresaId) }} /
               <app-badge [text]="estado" [tone]="tonoFalla(estado)" />
             </p>
           </div>
@@ -150,9 +151,9 @@ import { tonoFalla } from './fallas.page';
       </div>
 
       @if (confirmarDescarte()) {
-        <app-dialog [title]="'Descartar ' + f.loteId" eyebrow="Decisión sobre la falla" (closed)="confirmarDescarte.set(false)">
+        <app-dialog [title]="'Descartar ' + store.etiquetaLote(f.loteId)" eyebrow="Decisión sobre la falla" (closed)="confirmarDescarte.set(false)">
           <ul class="small" style="padding-left:1.1rem;margin:0">
-            <li>{{ f.loteId }} pasará a fase <b>Descartado</b> y quedará como lote histórico.</li>
+            <li>{{ store.etiquetaLote(f.loteId) }} pasará a fase <b>Descartado</b> y quedará como lote histórico.</li>
             <li>La falla {{ store.referencia(f.id) }} pasará a <b>Confirmada</b>.</li>
             @if (candidatos().length) {
               <li>{{ candidatos().join(', ') }} quedarán en <b>bloqueo preventivo</b> (Posible falla derivada).</li>

@@ -111,6 +111,8 @@ export class NotificacionesPage {
   constructor() {
     void this.store.consultarNotificaciones({ unread: false, type: '', page: 0 });
     effect(() => {
+      // Con la carga inicial en curso el detalle se omite: al terminar hay que volver a pedirlo.
+      if (this.store.loading()) return;
       for (const n of this.lista()) {
         const id = n.datos?.['transferId'];
         if (typeof id === 'string' && n.tipo.startsWith('Transferencia')) untracked(() => this.store.requestTransferDetail(id));
@@ -170,7 +172,7 @@ export class NotificacionesPage {
           accion: varios
             ? 'detectó que una falla confirmada en la genealogía podría afectar a los lotes'
             : 'detectó que una falla confirmada en la genealogía podría afectar al lote',
-          objeto: n.entidad?.tipo === 'lote' ? this.store.nombreLote(n.entidad.id) + this.otrosLotes(n) : '',
+          objeto: n.entidad?.tipo === 'lote' ? this.store.etiquetaLote(n.entidad.id) + this.otrosLotes(n) : '',
           enlace: 'Revisar el lote',
         };
       }
@@ -184,8 +186,10 @@ export class NotificacionesPage {
     const ids = this.store.transferencia(id)?.lotesIds
       ?? (Array.isArray(n.datos?.['batchIds']) ? (n.datos['batchIds'] as string[]).map((b) => this.store.codigoLote(b)) : []);
     if (!ids.length) return 'lotes';
-    const nombres = ids.slice(0, 2).map((code) => this.store.nombreEnTransferencia(code));
-    return (ids.length === 1 ? '1 lote: ' : ids.length + ' lotes: ') + nombres.join(', ') + (ids.length > 2 ? ' y ' + (ids.length - 2) + ' más' : '');
+    const cuantos = ids.length === 1 ? '1 lote' : ids.length + ' lotes';
+    const nombres = ids.slice(0, 2).map((code) => this.store.nombreConocido(code));
+    if (nombres.some((n) => !n)) return cuantos;
+    return cuantos + ': ' + nombres.join(', ') + (ids.length > 2 ? ' y ' + (ids.length - 2) + ' más' : '');
   }
 
   iniciales(actor: string): string {

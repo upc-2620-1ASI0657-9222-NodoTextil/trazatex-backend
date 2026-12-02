@@ -36,11 +36,11 @@ import { SugeridoComponent } from '../shared/sugerido.component';
         <div class="rows">
           @for (m of pagina(); track m.codigo) {
             <button type="button" class="row-card {{ m.estado === 'Activa' ? 'row-card--ok' : m.estado === 'Fuera de servicio' ? 'row-card--warn' : 'row-card--hist' }}" [class.is-sel]="selCod() === m.codigo" (click)="selCod.set(m.codigo)">
-              <span class="rc-id">{{ m.codigo }}</span>
+              <span class="rc-id">{{ m.tipo }}</span>
               <app-icon class="rc-figure" name="machine" [size]="44" />
               <span class="rc-state">{{ m.estado }}</span>
               <span class="rc-title">{{ m.nombre }}</span>
-              <span class="rc-meta">{{ m.tipo }} / {{ usos(m.codigo) }} transformación(es)</span>
+              <span class="rc-meta">{{ usos(m.codigo) }} transformación(es)</span>
             </button>
           }
         </div>
@@ -54,7 +54,7 @@ import { SugeridoComponent } from '../shared/sugerido.component';
     </div>
 
     @if (sel(); as m) {
-      <app-drawer [title]="m.nombre" [eyebrow]="m.codigo" [sub]="m.tipo" (closed)="selCod.set(null)">
+      <app-drawer [title]="m.nombre" eyebrow="Maquinaria" [sub]="m.tipo" (closed)="selCod.set(null)">
         <app-badge [text]="m.estado" [tone]="m.estado === 'Activa' ? 'ok' : m.estado === 'Fuera de servicio' ? 'warn' : 'hist'" />
         <section class="d-section">
           <h3>Ficha</h3>

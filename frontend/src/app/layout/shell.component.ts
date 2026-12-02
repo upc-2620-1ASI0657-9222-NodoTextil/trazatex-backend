@@ -269,7 +269,7 @@ export class ShellComponent {
   readonly navActual = computed(() => NAV.find((n) => this.currentPath().startsWith(n.path)));
   readonly tituloSeccion = computed(() => {
     const path = this.currentPath().split('?')[0].split('/');
-    if (path[1] === 'lotes' && path[2]) { const lot = this.store.lote(decodeURIComponent(path[2])); return lot ? (this.store.esPropio(lot) ? lot.nombre : 'Lote compartido') + ' / ' + lot.id : 'Detalle del lote'; }
+    if (path[1] === 'lotes' && path[2]) { const lot = this.store.lote(decodeURIComponent(path[2])); return lot ? (this.store.esPropio(lot) ? lot.nombre : 'Lote compartido') + ' / Código de lote: ' + lot.id : 'Detalle del lote'; }
     if (path[1] === 'calidad' && path[2]) { const control = this.store.control(path[2]); return control ? control.tipo + ' / ' + this.store.nombreLote(control.loteId) : 'Control de calidad'; }
     if (path[1] === 'procesos' && path[2]) { const process = this.store.proceso(path[2]); return process ? this.store.nombreProceso(process) : 'Detalle de la transformación'; }
     return this.currentPath().startsWith('/perfil') ? this.session.usuario().nombres + ' ' + this.session.usuario().apellidos : this.currentPath().startsWith('/notificaciones') ? 'Notificaciones' : this.navActual()?.label ?? 'TrazaTex';

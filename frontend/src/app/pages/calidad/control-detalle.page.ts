@@ -62,7 +62,7 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
                   Vista previa: al finalizar, el lote pasará a <b>{{ r ?? '—' }}</b>{{ r === 'Con falla' ? ' y se generará una falla automáticamente' : '' }}.
                 } @else if (r === 'Con falla') {
                   Se generó la falla
-                  @for (f of store.fallasDe(c.loteId); track f.id) {<a class="id" [routerLink]="['/fallas', f.id]" [attr.title]="f.id">{{ store.referencia(f.id) }}</a> }
+                  @for (f of store.fallasDe(c.loteId); track f.id) {<a [routerLink]="['/fallas', f.id]">Código de falla: {{ store.referencia(f.id) }}</a> }
                 } @else {
                   El lote quedó Conforme.
                 }
@@ -131,8 +131,8 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
           <div class="folds">
             <app-fold title="Datos generales" [summary]="c.tipo + ' / ' + store.nombreUsuario(c.administradorId)" [open]="true">
               <dl class="dl">
-                <dt>Identificador</dt><dd class="id">{{ c.id }}</dd>
-                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /></dd>
+                <dt>Código de control</dt><dd class="id">{{ store.referencia(c.id) }}</dd>
+                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /> <span class="small muted">Código de lote: <span class="id">{{ c.loteId }}</span></span></dd>
                 <dt>Estado del lote</dt><dd><app-lot-status [lote]="lote" [showAvail]="false" /></dd>
                 <dt>Tipo</dt><dd>{{ c.tipo }}</dd>
                 <dt>Responsable</dt><dd>{{ store.nombreUsuario(c.administradorId) }}</dd>
@@ -149,10 +149,10 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
       </div>
 
       @if (confirmar()) {
-        <app-dialog title="Finalizar control" [eyebrow]="store.referencia(c.id)" (closed)="confirmar.set(false)">
+        <app-dialog title="Finalizar control" [eyebrow]="c.tipo" (closed)="confirmar.set(false)">
           <p>Resultado derivado: <b>{{ r }}</b> ({{ c.pruebas.length }} pruebas).</p>
           <ul class="small" style="margin:.6rem 0 0;padding-left:1.1rem">
-            <li>El lote {{ c.loteId }} pasará a calidad <b>{{ r }}</b> y volverá a fase Disponible.</li>
+            <li>El lote {{ store.etiquetaLote(c.loteId) }} pasará a calidad <b>{{ r }}</b> y volverá a fase Disponible.</li>
             @if (r === 'Con falla') {
               @if (store.fallaAbiertaDe(c.loteId)) {
                 <li>La falla existente sigue pendiente de una nueva decisión administrativa.</li>

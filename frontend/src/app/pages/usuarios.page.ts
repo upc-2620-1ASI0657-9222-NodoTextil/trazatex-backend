@@ -112,7 +112,7 @@ type Tab = 'usuarios' | 'invitaciones' | 'solicitudes';
                   }}"
                   style="cursor:default"
                 >
-                  <span class="rc-id">{{ store.referencia(i.id) }}</span>
+                  <span class="rc-id">Invitación</span>
                   <span class="rc-state">{{ i.estado }}</span>
                   <span class="rc-title">{{ i.nombre }}</span>
                   <span class="rc-meta"
@@ -154,7 +154,7 @@ type Tab = 'usuarios' | 'invitaciones' | 'solicitudes';
                   }}"
                   style="cursor:default"
                 >
-                  <span class="rc-id">{{ store.referencia(s.id) }}</span>
+                  <span class="rc-id">Solicitud</span>
                   <span class="rc-state">{{ s.estado }}</span>
                   <span class="rc-title">{{ s.nombre }}</span>
                   <span class="rc-meta"

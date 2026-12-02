@@ -68,7 +68,7 @@ const PICK_STYLES = `
                       [checked]="sel().includes(l.id)"
                       (change)="toggle(l.id)"
                     />
-                    <b class="id">{{ l.id }}</b>
+                    <b>{{ store.etiquetaLote(l.id) }}</b>
                     <span class="small">{{ l.material }}</span>
                     <span class="num muted">{{ l.cantidadKg | kg }}</span>
                     @if (d.bloqueado) {
@@ -106,8 +106,7 @@ const PICK_STYLES = `
                   <option value="" disabled>Selecciona…</option>
                   @for (m of maquinas(); track m.codigo) {
                     <option [value]="m.codigo" [disabled]="m.estado !== 'Activa'">
-                      {{ m.codigo }} / {{ m.nombre
-                      }}{{ m.estado !== 'Activa' ? ' — ' + m.estado : '' }}
+                      {{ nombreMaquina(m) }}{{ m.estado !== 'Activa' ? ' — ' + m.estado : '' }}
                     </option>
                   }
                 </select>
@@ -123,7 +122,7 @@ const PICK_STYLES = `
                 <dd>
                   <div class="chips">
                     @for (s of sel(); track s) {
-                      <span class="chip-id">{{ s }}</span>
+                      <span class="chip-id">{{ store.etiquetaLote(s) }}</span>
                     }
                   </div>
                 </dd>
@@ -197,6 +196,10 @@ export class NuevoProcesoDialog {
   readonly maquinas = computed(() =>
     this.store.maquinarias().filter((m) => m.empresaId === this.session.empresaId()),
   );
+  // El código solo acompaña al nombre cuando hay dos máquinas que se llaman igual.
+  nombreMaquina(m: { nombre: string; codigo: string }) {
+    return this.maquinas().filter((x) => x.nombre === m.nombre).length > 1 ? m.nombre + ' (' + m.codigo + ')' : m.nombre;
+  }
   readonly entrada = computed(() =>
     this.sel().reduce((s, id) => s + (this.store.lote(id)?.cantidadKg ?? 0), 0),
   );

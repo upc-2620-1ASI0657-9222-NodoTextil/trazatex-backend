@@ -727,7 +727,7 @@ export class DividirLoteDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog [appDraft]="draft"
-      [title]="'Datos comerciales / ' + lote().id"
+      [title]="'Datos comerciales / ' + lote().nombre"
       eyebrow="Producto final"
       (closed)="closed.emit()"
     >
@@ -814,7 +814,7 @@ export class ProductoFinalDialog {
     );
     if (!result.ok) return;
     await this.draft.clear();
-    this.ui.toast(`Datos comerciales de ${this.lote().id} guardados`);
+    this.ui.toast(`Datos comerciales de ${this.lote().nombre} guardados`);
     this.closed.emit();
   }
 }
