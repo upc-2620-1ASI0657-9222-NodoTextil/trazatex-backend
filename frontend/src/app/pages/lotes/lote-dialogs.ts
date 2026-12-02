@@ -36,11 +36,12 @@ import { SHARED, UiService } from '../../shared/ui';
             <input
               class="input num"
               type="number"
-              min="0"
+              min="1"
               max="100"
-              step="0.1"
-              [ngModel]="c.porcentaje"
+              step="1"
+              [ngModel]="c.porcentaje || null"
               (ngModelChange)="set(i, 'porcentaje', +$event)"
+              (blur)="terminarEdicion()"
               [attr.aria-label]="'Porcentaje ' + (i + 1)"
             />
             <span>%</span>
@@ -108,35 +109,50 @@ export class CompositionEditorComponent {
   readonly rows = input.required<Componente[]>();
   readonly rowsChange = output<Componente[]>();
   readonly total = computed(
-    () => Math.round(this.rows().reduce((s, c) => s + (+c.porcentaje || 0), 0) * 10) / 10,
+    () => Math.round(this.rows().reduce((s, c) => s + (+c.porcentaje || 0), 0) * 100) / 100,
   );
+  // El reparto del resto es solo una ayuda inicial: se decide al empezar a escribir en un campo,
+  // según si ya tenía porcentaje. Corregir a mano un valor existente no mueve los demás.
+  private edicion: { fila: number; ayuda: boolean } | null = null;
+  terminarEdicion() {
+    this.edicion = null;
+  }
   set(i: number, k: keyof Componente, v: string | number) {
     const rows = this.rows().map(row => ({ ...row }));
     if (k === 'nombre') rows[i].nombre = String(v);
     else {
+      if (this.edicion?.fila !== i) this.edicion = { fila: i, ayuda: !rows[i].porcentaje };
       const value = Math.round(Math.min(100, Math.max(0, Number(v) || 0)) * 100);
       rows[i].porcentaje = value / 100;
-      const others = rows.map((_, index) => index).filter(index => index !== i);
-      const total = others.reduce((sum, index) => sum + (Number(rows[index].porcentaje) || 0), 0);
-      let remainder = 10000 - value;
-      others.forEach((index, position) => {
-        const amount = position === others.length - 1 ? remainder : Math.min(remainder, Math.round((10000 - value) * (total > 0 ? (Number(rows[index].porcentaje) || 0) / total : 1 / others.length)));
-        rows[index].porcentaje = amount / 100;
-        remainder -= amount;
-      });
+      if (this.edicion.ayuda) this.repartir(rows, i, value);
     }
     this.rowsChange.emit(rows);
   }
+  /** Reparte el resto entre los demás en proporción a lo que tenían; en enteros si el valor escrito es entero. */
+  private repartir(rows: Componente[], i: number, value: number) {
+    const others = rows.map((_, index) => index).filter(index => index !== i);
+    const total = others.reduce((sum, index) => sum + (Number(rows[index].porcentaje) || 0), 0);
+    const unit = value % 100 === 0 ? 100 : 1;
+    const target = (10000 - value) / unit;
+    let remainder = target;
+    others.forEach((index, position) => {
+      const share = total > 0 ? (Number(rows[index].porcentaje) || 0) / total : 1 / others.length;
+      const amount = position === others.length - 1 ? remainder : Math.min(remainder, Math.round(target * share));
+      rows[index].porcentaje = (amount * unit) / 100;
+      remainder -= amount;
+    });
+  }
   add() {
+    this.edicion = null;
     this.rowsChange.emit([
       ...this.rows(),
       { nombre: '', porcentaje: 0 },
     ]);
   }
   remove(i: number) {
+    this.edicion = null;
     const rows = this.rows().filter((_, j) => j !== i).map(row => ({ ...row }));
-    const total = rows.reduce((sum, row) => sum + row.porcentaje, 0);
-    if (rows.length) rows[0].porcentaje = Math.round((rows[0].porcentaje + 100 - total) * 100) / 100;
+    if (rows.length === 1) rows[0].porcentaje = 100;
     this.rowsChange.emit(rows);
   }
 }
@@ -382,7 +398,7 @@ export class NuevoLoteDialog {
     if (p === 1) {
       if (this.evidencias().some(e => !e.nombre.trim())) return 'Indica un nombre descriptivo para cada fotografía.';
       if (this.comp().some((c) => !c.nombre.trim())) return 'Cada componente necesita un nombre.';
-      if (this.comp().some(c => !(c.porcentaje > 0))) return 'Cada componente debe superar 0 %. Quita las fibras que no participen en la composición.';
+      if (this.comp().some(c => !(c.porcentaje >= 1))) return 'Cada componente necesita al menos 1 %. Quita las fibras que no participen en la composición.';
       const t = this.comp().reduce((s, c) => s + (+c.porcentaje || 0), 0);
       if (Math.abs(t - 100) > 0.001) return 'La composición debe sumar exactamente 100 %.';
     }

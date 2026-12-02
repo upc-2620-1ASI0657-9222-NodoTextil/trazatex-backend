@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { StoreService } from '../core/store.service';
 import { fakeIndexedDB } from '../testing/fake-indexeddb';
-import { DividirLoteDialog } from './lotes/lote-dialogs';
+import { CompositionEditorComponent, DividirLoteDialog } from './lotes/lote-dialogs';
 import { NotificacionesPage } from './notificaciones.page';
 
 class FakeApi {
@@ -114,6 +114,58 @@ describe('Punto 8: cada hijo de una división lleva nombre propio', () => {
     dialog.setNombre(1, 'Lote Sur');
     await dialog.dividir();
     expect(dividir).toHaveBeenCalledWith('TT-1', [{ nombre: 'Lote Norte', cantidadKg: 15 }, { nombre: 'Lote Sur', cantidadKg: 15 }]);
+  });
+});
+
+describe('Punto 11: porcentajes de la composición', () => {
+  afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+  async function editor() {
+    await preparar();
+    const fixture = TestBed.createComponent(CompositionEditorComponent);
+    let filas = [{ nombre: 'Algodón', porcentaje: 100 }];
+    const pintar = () => { fixture.componentRef.setInput('rows', filas); fixture.detectChanges(); };
+    fixture.componentInstance.rowsChange.subscribe((r) => { filas = r; pintar(); });
+    pintar();
+    const c = fixture.componentInstance;
+    const escribir = (i: number, ...valores: number[]) => { valores.forEach((v) => c.set(i, 'porcentaje', v)); c.terminarEdicion(); };
+    return { fixture, c, escribir, porcentajes: () => filas.map((f) => f.porcentaje) };
+  }
+
+  it('las flechas van de 1 en 1 entre 1 y 100', async () => {
+    const { fixture } = await editor();
+    const campo = fixture.nativeElement.querySelector('input[type=number]') as HTMLInputElement;
+    expect([campo.min, campo.max, campo.step]).toEqual(['1', '100', '1']);
+  });
+
+  it('reparte el resto al completar un componente vacío, también mientras se teclea', async () => {
+    const { c, escribir, porcentajes } = await editor();
+    c.add();
+    escribir(1, 3, 30);
+    expect(porcentajes()).toEqual([70, 30]);
+    c.add();
+    escribir(2, 2, 20);
+    expect(porcentajes()).toEqual([56, 24, 20]);
+  });
+
+  it('con todos completos, cambiar uno a mano no mueve los demás (ni borrando y reescribiendo)', async () => {
+    const { c, escribir, porcentajes } = await editor();
+    c.add();
+    escribir(1, 30);
+    escribir(0, 60);
+    expect(porcentajes()).toEqual([60, 30]);
+    escribir(1, 0, 4, 45);
+    expect(porcentajes()).toEqual([60, 45]);
+    expect(c.total()).toBe(105);
+  });
+
+  it('no da por correcta una suma de 99,99 %', async () => {
+    const { fixture, c, escribir } = await editor();
+    c.add(); c.add();
+    escribir(0, 33.33); escribir(1, 33.33); escribir(2, 33.33);
+    escribir(0, 33.33); escribir(1, 33.33);
+    fixture.detectChanges();
+    expect(c.total()).not.toBe(100);
   });
 });
 
