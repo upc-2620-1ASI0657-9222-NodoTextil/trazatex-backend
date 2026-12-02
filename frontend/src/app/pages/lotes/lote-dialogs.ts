@@ -472,7 +472,7 @@ export class NuevoLoteDialog {
             <div class="review">
               <span class="label">Lote padre</span>
               <dl class="dl">
-                <dt>Traceability ID</dt>
+                <dt>Código de lote</dt>
                 <dd class="id">{{ lote().id }}</dd>
                 <dt>Material</dt>
                 <dd>{{ lote().material }}</dd>
@@ -496,7 +496,8 @@ export class NuevoLoteDialog {
                     [ngModel]="nombres()[i]"
                     (ngModelChange)="setNombre(i, $event)"
                     [attr.aria-label]="'Nombre hijo ' + (i + 1)"
-                    placeholder="Nombre del lote hijo" maxlength="20"
+                    [attr.aria-invalid]="repetido(i) ? 'true' : null"
+                    placeholder="Nombre del lote hijo" maxlength="20" required
                   />
                   <input
                     class="input num"
@@ -566,7 +567,7 @@ export class NuevoLoteDialog {
               </p>
               <div class="chips">
                 @for (q of hijos(); track $index; let i = $index) {
-                  <span class="chip-id">{{ nombres()[i] }} / {{ q | kg }}</span>
+                  <span class="chip-id">{{ nombres()[i].trim() }} / {{ q | kg }}</span>
                 }
               </div>
             </div>
@@ -585,12 +586,12 @@ export class NuevoLoteDialog {
           <button class="btn btn--ghost" type="button" (click)="closed.emit()">Cancelar</button>
         }
         @if (paso() < 3) {
-          @if (paso() === 2 && !cuadra()) { <small class="action-reason" id="dividir-razon">Los kilos de los hijos deben sumar el total del lote.</small> }
+          @if (bloqueo()) { <small class="action-reason" id="dividir-razon">{{ bloqueo() }}</small> }
           <button
             class="btn btn--primary"
             type="button"
-            [disabled]="paso() === 2 && !cuadra()"
-            [attr.aria-describedby]="paso() === 2 && !cuadra() ? 'dividir-razon' : null"
+            [disabled]="!!bloqueo()"
+            [attr.aria-describedby]="bloqueo() ? 'dividir-razon' : null"
             (click)="paso.set(paso() + 1)"
           >
             Continuar <app-icon name="arrowRight" [size]="14" />
@@ -644,7 +645,7 @@ export class DividirLoteDialog {
   readonly pasos = ['Lote padre', 'Cantidades', 'Validación', 'Confirmación'];
   readonly paso = signal(0);
   readonly hijos = signal<number[]>([0, 0]);
-  readonly nombres = signal<string[]>(['Hijo 1', 'Hijo 2']);
+  readonly nombres = signal<string[]>(['', '']);
   readonly error = signal('');
   readonly suma = computed(
     () => Math.round(this.hijos().reduce((a, b) => a + (+b || 0), 0) * 1000) / 1000,
@@ -653,11 +654,24 @@ export class DividirLoteDialog {
   readonly avance = computed(() => (this.lote().cantidadKg > 0 ? Math.min(100, (this.suma() / this.lote().cantidadKg) * 100) : 0));
   cifra(v: number) { return v.toLocaleString('es-PE', { maximumFractionDigits: 3 }); }
   readonly cuadra = computed(
-    () =>
-      this.suma() === this.lote().cantidadKg &&
-      this.hijos().every((h) => +h > 0) &&
-      this.nombres().every((n) => !!n.trim() && n.trim().length <= 20),
+    () => this.suma() === this.lote().cantidadKg && this.hijos().every((h) => +h > 0),
   );
+  private clave = (n: string) => n.trim().toLocaleLowerCase('es');
+  repetido(i: number) {
+    const propio = this.clave(this.nombres()[i] ?? '');
+    return !!propio && this.nombres().some((n, j) => j !== i && this.clave(n) === propio);
+  }
+  readonly problemaNombres = computed(() => {
+    const nombres = this.nombres();
+    if (nombres.some((n) => !n.trim())) return 'Escribe un nombre para cada lote hijo.';
+    if (nombres.some((n) => n.trim().length > 20)) return 'Cada nombre admite hasta 20 caracteres.';
+    if (new Set(nombres.map(this.clave)).size !== nombres.length) return 'Los nombres de los hijos no se pueden repetir.';
+    return '';
+  });
+  readonly bloqueo = computed(() => {
+    if (this.paso() >= 1 && this.problemaNombres()) return this.problemaNombres();
+    return this.paso() === 2 && !this.cuadra() ? 'Los kilos de los hijos deben sumar el total del lote.' : '';
+  });
 
   ngOnInit() {
     this.distribuir(2);
@@ -674,7 +688,7 @@ export class DividirLoteDialog {
     this.hijos.set(Array.from({ length: count }, (_, index) => (each + (index < total % count ? 1 : 0)) / 1000));
   }
   add() {
-    this.nombres.update(ns => [...ns, `Hijo ${ns.length + 1}`]);
+    this.nombres.update(ns => [...ns, '']);
     this.distribuir(this.hijos().length + 1);
   }
   remove(i: number) {
@@ -685,13 +699,15 @@ export class DividirLoteDialog {
     this.hijos.set(value.hijos); this.nombres.set(value.nombres); this.paso.set(value.paso);
   });
   async dividir() {
+    if (this.problemaNombres()) return this.error.set(this.problemaNombres());
+    const nombres = this.nombres().map((n) => n.trim());
     const r = await this.store.dividirLote(
       this.lote().id,
-      this.hijos().map((cantidadKg, i) => ({ nombre: this.nombres()[i], cantidadKg })),
+      this.hijos().map((cantidadKg, i) => ({ nombre: nombres[i], cantidadKg })),
     );
     if (!r.ok) return this.error.set(r.error);
     await this.draft.clear();
-    this.ui.toast(`${this.lote().nombre}: se crearon ${this.hijos().length} lotes hijos.`);
+    this.ui.toast(`${this.lote().nombre}: se crearon ${nombres.join(', ')}.`);
     this.closed.emit();
     void this.router.navigate(['/lotes']);
   }

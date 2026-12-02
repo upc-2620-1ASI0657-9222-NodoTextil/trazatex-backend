@@ -68,6 +68,55 @@ describe('H9: avance de la división del lote padre', () => {
   });
 });
 
+describe('Punto 8: cada hijo de una división lleva nombre propio', () => {
+  afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+  async function abrir() {
+    const store = await preparar();
+    const fixture = TestBed.createComponent(DividirLoteDialog);
+    fixture.componentRef.setInput('lote', lote('TT-1', 'c1'));
+    fixture.detectChanges();
+    const dialog = fixture.componentInstance;
+    dialog.paso.set(1);
+    fixture.detectChanges();
+    const continuar = () => [...fixture.nativeElement.querySelectorAll('button')]
+      .find((b: HTMLButtonElement) => b.textContent!.includes('Continuar')) as HTMLButtonElement;
+    return { store, fixture, dialog, continuar };
+  }
+
+  it('empieza sin nombres precargados y no deja continuar hasta que todos tengan uno', async () => {
+    const { fixture, dialog, continuar } = await abrir();
+    expect(dialog.nombres()).toEqual(['', '']);
+    dialog.add();
+    expect(dialog.nombres()).toEqual(['', '', '']);
+    fixture.detectChanges();
+    expect(continuar().disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Escribe un nombre para cada lote hijo.');
+    ['Lote Norte', 'Lote Centro', 'Lote Sur'].forEach((n, i) => dialog.setNombre(i, n));
+    fixture.detectChanges();
+    expect(continuar().disabled).toBe(false);
+  });
+
+  it('rechaza nombres repetidos sin distinguir mayúsculas ni espacios', async () => {
+    const { fixture, dialog, continuar } = await abrir();
+    dialog.setNombre(0, 'Lote Norte');
+    dialog.setNombre(1, ' lote norte ');
+    fixture.detectChanges();
+    expect(dialog.repetido(0)).toBe(true);
+    expect(continuar().disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('no se pueden repetir');
+  });
+
+  it('envía al servidor los nombres escritos, sin espacios sobrantes', async () => {
+    const { store, dialog } = await abrir();
+    const dividir = vi.spyOn(store, 'dividirLote').mockResolvedValue({ ok: false, error: 'detenido' } as never);
+    dialog.setNombre(0, ' Lote Norte ');
+    dialog.setNombre(1, 'Lote Sur');
+    await dialog.dividir();
+    expect(dividir).toHaveBeenCalledWith('TT-1', [{ nombre: 'Lote Norte', cantidadKg: 15 }, { nombre: 'Lote Sur', cantidadKg: 15 }]);
+  });
+});
+
 describe('H8: motivo concreto del bloqueo', () => {
   afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
 
