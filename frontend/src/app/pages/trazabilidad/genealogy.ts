@@ -27,7 +27,9 @@ export interface GEdge {
 export interface GCompany {
   empresaId: string;
   x: number;
+  y: number;
   w: number;
+  h: number;
 }
 
 export interface GLayout {
@@ -48,10 +50,10 @@ export interface Bloque {
 
 const SLOT_W = 228;
 const SLOT_H = 106;
-const COMPANY_GAP = 36;
+const LANE_GAP = 18;
 const PAD_X = 18;
-const HEAD_H = 54;
-const PAD_BOTTOM = 22;
+const PAD_Y = 10;
+const HEAD_H = 45;
 const SIZE: Record<NodeKind, { w: number; h: number }> = {
   lote: { w: 176, h: 80 },
   proceso: { w: 160, h: 50 },
@@ -143,62 +145,66 @@ export function layout(store: StoreService, loteIds: string[], conControles: boo
   });
   const companies = [...minDepth.keys()].sort((a, b) => minDepth.get(a)! - minDepth.get(b)! || a.localeCompare(b));
 
-  const colOf = new Map<string, number>();
-  const companyCols: { empresaId: string; first: number; last: number; idx: number }[] = [];
-  let col = 0;
-  companies.forEach((e, idx) => {
-    const depths = [...new Set(ids.filter((id) => empresa.get(id) === e).map((id) => depth.get(id)!))].sort((a, b) => a - b);
-    const first = col;
-    depths.forEach((d) => {
-      ids.filter((id) => empresa.get(id) === e && depth.get(id) === d).forEach((id) => colOf.set(id, col));
-      col++;
-    });
-    companyCols.push({ empresaId: e, first, last: col - 1, idx });
-  });
-  const companyIdx = new Map(companyCols.map((c) => [c.empresaId, c.idx]));
-
+  // La columna depende solo de la profundidad: así los hermanos quedan al mismo nivel aunque
+  // estén en empresas distintas. Cada empresa es una franja horizontal.
+  const cols = Math.max(0, ...[...depth.values()]) + 1;
   const rowOf = new Map<string, number>();
   const order = new Map(ids.map((id, i) => [id, i]));
-  for (let c = 0; c < col; c++) {
-    const inCol = ids.filter((id) => colOf.get(id) === c);
-    const desired = (id: string) => {
-      const ps = (parents.get(id) ?? []).filter((p) => rowOf.has(p));
-      return ps.length ? ps.reduce((s, p) => s + rowOf.get(p)!, 0) / ps.length : order.get(id)! * 0.001;
-    };
-    inCol.sort((a, b) => desired(a) - desired(b) || (kinds.get(a) === 'control' ? 1 : 0) - (kinds.get(b) === 'control' ? 1 : 0) || a.localeCompare(b));
-    let next = 0;
-    for (const id of inCol) {
-      const r = Math.max(next, Math.round(desired(id)));
-      rowOf.set(id, r);
-      next = r + 1;
+  const laneRows = new Map<string, number>();
+  for (const e of companies) {
+    const lane = ids.filter((id) => empresa.get(id) === e);
+    const inLane = new Set(lane);
+    const column = (c: number) => lane.filter((id) => depth.get(id) === c);
+    for (let c = 0; c < cols; c++) {
+      const inCol = column(c);
+      const desired = (id: string) => {
+        const ps = (parents.get(id) ?? []).filter((p) => inLane.has(p) && rowOf.has(p));
+        return ps.length ? ps.reduce((s, p) => s + rowOf.get(p)!, 0) / ps.length : order.get(id)! * 0.001;
+      };
+      inCol.sort((a, b) => desired(a) - desired(b) || (kinds.get(a) === 'control' ? 1 : 0) - (kinds.get(b) === 'control' ? 1 : 0) || a.localeCompare(b));
+      let next = 0;
+      for (const id of inCol) {
+        const r = Math.max(next, Math.round(desired(id)));
+        rowOf.set(id, r);
+        next = r + 1;
+      }
     }
+
+    for (let c = cols - 1; c >= 0; c--) {
+      const inCol = column(c).sort((a, b) => rowOf.get(a)! - rowOf.get(b)!);
+      inCol.forEach((id, i) => {
+        const ch = (children.get(id) ?? []).filter((k) => inLane.has(k) && kinds.get(k) !== 'control');
+        if (!ch.length) return;
+        const target = Math.round(Math.min(...ch.map((k) => rowOf.get(k)!)));
+        const prev = i > 0 ? rowOf.get(inCol[i - 1])! : -1;
+        const nextRow = i < inCol.length - 1 ? rowOf.get(inCol[i + 1])! : Infinity;
+        if (target > rowOf.get(id)! && target > prev && target < nextRow) rowOf.set(id, target);
+      });
+    }
+    laneRows.set(e, Math.max(...lane.map((id) => rowOf.get(id)!)) + 1);
   }
 
-  for (let c = col - 1; c >= 0; c--) {
-    const inCol = ids.filter((id) => colOf.get(id) === c).sort((a, b) => rowOf.get(a)! - rowOf.get(b)!);
-    inCol.forEach((id, i) => {
-      const ch = (children.get(id) ?? []).filter((k) => kinds.get(k) !== 'control');
-      if (!ch.length) return;
-      const target = Math.round(Math.min(...ch.map((k) => rowOf.get(k)!)));
-      const prev = i > 0 ? rowOf.get(inCol[i - 1])! : -1;
-      const nextRow = i < inCol.length - 1 ? rowOf.get(inCol[i + 1])! : Infinity;
-      if (target > rowOf.get(id)! && target > prev && target < nextRow) rowOf.set(id, target);
-    });
-  }
+  const width = ids.length ? PAD_X * 2 + 32 + (cols - 1) * SLOT_W + SIZE.lote.w : 400;
+  let top = PAD_Y;
+  const companyBoxes: GCompany[] = companies.map((e) => {
+    const h = HEAD_H + laneRows.get(e)! * SLOT_H + PAD_Y;
+    const box = { empresaId: e, x: PAD_X, y: top, w: width - PAD_X * 2, h };
+    top += h + LANE_GAP;
+    return box;
+  });
+  const laneOf = new Map(companyBoxes.map((c) => [c.empresaId, c]));
 
-  const rows = Math.max(0, ...[...rowOf.values()]) + 1;
   const nodes: GNode[] = ids.map((id) => {
     const k = kinds.get(id)!;
     const s = SIZE[k];
-    const c = colOf.get(id)!;
-    const ci = companyIdx.get(empresa.get(id)!)!;
-    const slotX = PAD_X + c * SLOT_W + ci * COMPANY_GAP + 16;
-    const slotY = HEAD_H + 14 + rowOf.get(id)! * SLOT_H;
+    const c = depth.get(id)!;
+    const slotX = PAD_X + 16 + c * SLOT_W;
+    const slotY = laneOf.get(empresa.get(id)!)!.y + HEAD_H + 18 + rowOf.get(id)! * SLOT_H;
     return {
       id,
       kind: k,
       empresaId: empresa.get(id)!,
-      depth: depth.get(id)!,
+      depth: c,
       col: c,
       row: rowOf.get(id)!,
       x: slotX + (SIZE.lote.w - s.w) / 2,
@@ -219,26 +225,19 @@ export function layout(store: StoreService, loteIds: string[], conControles: boo
     const span = b.col - a.col;
     const mx = span <= 1 ? Math.round((x1 + x2) / 2) : x2 - 26;
     const d = y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${mx}V${y2}H${x2}`;
-    let label: GEdge['label'];
-    if (a.empresaId !== b.empresaId && kinds.get(b.id) === 'lote') {
-      const t = store.transferenciasDe(b.id).find((t) => t.estado === 'Aceptada' && t.destinoId === b.empresaId);
-      if (t) label = { text: t.id, x: mx, y: Math.min(y1, y2) + Math.abs(y2 - y1) / 2 };
-    }
+    // Un lote que ya no está en la empresa que lo produjo se transfirió: se rotula sobre el lote.
+    const label = a.empresaId !== b.empresaId && b.kind === 'lote'
+      ? { text: 'Transferido de ' + store.nombreEmpresa(a.empresaId), x: b.x, y: b.y - 14 }
+      : undefined;
     return { id: `${e.from}>${e.to}`, from: e.from, to: e.to, kind: e.kind, d, label };
   });
 
-  const companyBoxes: GCompany[] = companyCols.map((c) => {
-    const x = PAD_X + c.first * SLOT_W + c.idx * COMPANY_GAP;
-    const w = (c.last - c.first + 1) * SLOT_W - SLOT_W + SIZE.lote.w + 32;
-    return { empresaId: c.empresaId, x, w };
-  });
-  const last = companyBoxes[companyBoxes.length - 1];
   return {
     nodes,
     edges,
     companies: companyBoxes,
-    width: last ? last.x + last.w + PAD_X : 400,
-    height: HEAD_H + 14 + rows * SLOT_H + PAD_BOTTOM,
+    width,
+    height: top - LANE_GAP + PAD_Y,
     parents,
     children,
   };

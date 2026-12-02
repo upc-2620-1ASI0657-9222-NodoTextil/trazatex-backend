@@ -193,14 +193,12 @@
 .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .company {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
   background: #fcfaf4;
   border: 1px solid rgb(15 46 32 / .6);
 }
 .company header {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   height: 45px;
   padding: .5rem .8rem;
@@ -220,6 +218,18 @@
   transition: opacity .15s ease;
 }
 .edge--control { stroke: #a08a73; }
+.edge--transfer { stroke-dasharray: 6 4; }
+.transfer-tag {
+  position: absolute;
+  z-index: 1;
+  max-width: 11rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 700 .6rem/13px var(--f-body);
+  color: #5b4129;
+}
+.transfer-tag.is-dim { opacity: .2; }
 .edge.hl { stroke: #0c2719; stroke-width: 2.75; }
 .edge.dim { opacity: .13; }
 .node {

@@ -147,15 +147,20 @@
             <div class="stage-outer" [style.width.px]="L.width * zoom()" [style.height.px]="L.height * zoom()">
               <div class="stage" [style.width.px]="L.width" [style.height.px]="L.height" [style.transform]="'scale(' + zoom() + ')'">
                 @for (c of L.companies; track c.empresaId; let i = $index) {
-                  <div class="company" [style.left.px]="c.x" [style.width.px]="c.w">
+                  <div class="company" [style.left.px]="c.x" [style.top.px]="c.y" [style.width.px]="c.w" [style.height.px]="c.h">
                     <header><b>{{ store.nombreEmpresa(c.empresaId) }}</b></header>
                   </div>
                 }
             <svg class="edges" [attr.width]="L.width" [attr.height]="L.height" aria-hidden="true">
               @for (e of L.edges; track e.id) {
-                <path [attr.d]="e.d" class="edge edge--{{ e.kind }} {{ edgeState(e.from, e.to) }}" />
+                <path [attr.d]="e.d" class="edge edge--{{ e.kind }} {{ edgeState(e.from, e.to) }}" [class.edge--transfer]="!!e.label" />
               }
             </svg>
+            @for (e of L.edges; track e.id) {
+              @if (e.label; as tag) {
+                <span class="transfer-tag" [style.left.px]="tag.x" [style.top.px]="tag.y" [class.is-dim]="edgeState(e.from, e.to) === 'dim'">{{ tag.text }}</span>
+              }
+            }
             @for (n of L.nodes; track n.id) {
               @switch (n.kind) {
                 @case ('lote') {

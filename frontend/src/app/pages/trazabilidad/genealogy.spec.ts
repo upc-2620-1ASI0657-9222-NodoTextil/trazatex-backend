@@ -3,12 +3,13 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
 import { StoreService } from '../../core/store.service';
-import { bloques, layout } from './genealogy';
+import { GLayout, bloques, layout } from './genealogy';
 import { TrazabilidadPage } from './trazabilidad.page';
 function example(complete: boolean): StoreService {
   const batches = (complete ? ['A', 'B', 'C'] : ['A']).map(id => ({ id, empresaId: id === 'C' ? 'Tejeduría' : 'Hilandería', fechaRegistro: '2026-10-24', cantidadKg: 50 }));
   const process = { id: 'P', empresaId: 'Hilandería', entradas: [{ loteId: 'A' }, { loteId: 'B' }], salidasIds: ['C'] };
   return {
+    nombreEmpresa: (id: string) => id,
     lotes: () => batches,
     lote: (id: string) => batches.find(batch => batch.id === id),
     procesos: () => [process], divisiones: () => [], controles: () => [], transferenciasDe: () => [],
@@ -36,6 +37,54 @@ describe('Representación de genealogías reales', () => {
     expect(graph.nodes.map(node => node.id)).toEqual(['A', 'P']);
     expect(graph.edges.map(edge => [edge.from, edge.to])).toEqual([['A', 'P']]);
     expect(graph.nodes.every(node => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true);
+  });
+});
+
+// Un padre del que salen tres lotes (por división o por transformación); dos se transfieren y uno se queda.
+function hermanos(via: 'division' | 'proceso'): StoreService {
+  const lotes = ['PADRE', 'H1', 'H2', 'H3'].map(id => ({ id, empresaId: id === 'H1' || id === 'H2' ? 'Andina' : 'Pima', fechaRegistro: '2026-10-24' }));
+  const salidas = ['H1', 'H2', 'H3'];
+  return {
+    nombreEmpresa: (id: string) => id,
+    lote: (id: string) => lotes.find(l => l.id === id),
+    divisiones: () => via === 'division' ? [{ id: 'N', loteOrigenId: 'PADRE', lotesHijosIds: salidas, empresaId: 'Pima' }] : [],
+    procesos: () => via === 'proceso' ? [{ id: 'N', empresaId: 'Pima', entradas: [{ loteId: 'PADRE' }], salidasIds: salidas }] : [],
+    controles: () => [],
+  } as unknown as StoreService;
+}
+// Nodos ajenos a una flecha que su trazo atraviesa: así un hermano parecía el padre de los otros.
+function atravesados(graph: GLayout): string[] {
+  return graph.edges.flatMap(edge => {
+    const [, x1, y1, mx, y2, x2] = /^M(\S+) (\S+)H(\S+?)(?:V(\S+)H(\S+))?$/.exec(edge.d)!.map(Number);
+    const tramos = Number.isNaN(y2) ? [[x1, y1, mx, y1]] : [[x1, y1, mx, y1], [mx, y1, mx, y2], [mx, y2, x2, y2]];
+    return graph.nodes.filter(n => n.id !== edge.from && n.id !== edge.to && tramos.some(([ax, ay, bx, by]) =>
+      Math.min(ax, bx) < n.x + n.w && Math.max(ax, bx) > n.x && Math.min(ay, by) < n.y + n.h && Math.max(ay, by) > n.y))
+      .map(n => edge.id + ' cruza ' + n.id);
+  });
+}
+describe('Hermanos tras una transferencia parcial', () => {
+  it.each(['division', 'proceso'] as const)('quedan al mismo nivel y cuelgan del mismo nodo (%s)', via => {
+    const graph = layout(hermanos(via), ['PADRE', 'H1', 'H2', 'H3'], false);
+    const nodo = (id: string) => graph.nodes.find(n => n.id === id)!;
+    const hijos = ['H1', 'H2', 'H3'];
+    expect(new Set(hijos.map(id => nodo(id).x)).size).toBe(1);
+    expect(new Set(hijos.map(id => nodo(id).depth))).toEqual(new Set([2]));
+    for (const id of hijos) expect(graph.edges.filter(e => e.to === id).map(e => e.from)).toEqual(['N']);
+    expect(atravesados(graph)).toEqual([]);
+  });
+
+  it('muestra la transferencia como cambio de empresa, rotulada solo en los transferidos', () => {
+    const graph = layout(hermanos('division'), ['PADRE', 'H1', 'H2', 'H3'], false);
+    expect(graph.edges.filter(e => e.label).map(e => [e.to, e.label!.text]))
+      .toEqual([['H1', 'Transferido de Pima'], ['H2', 'Transferido de Pima']]);
+    const [pima, andina] = graph.companies;
+    expect([pima.empresaId, andina.empresaId]).toEqual(['Pima', 'Andina']);
+    expect(andina.y).toBeGreaterThanOrEqual(pima.y + pima.h);
+    for (const n of graph.nodes) {
+      const franja = n.empresaId === 'Pima' ? pima : andina;
+      expect(n.y).toBeGreaterThan(franja.y);
+      expect(n.y + n.h).toBeLessThanOrEqual(franja.y + franja.h);
+    }
   });
 });
 
