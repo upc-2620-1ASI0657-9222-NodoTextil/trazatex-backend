@@ -10,7 +10,7 @@
 // {"carlos.r@upc.pe": "..."} o {"accounts":[{"email":"...","password":"..."}]}; o bien variables
 // DEMO_PASSWORD_CARLOS_R, DEMO_PASSWORD_BRIGITTE_C, etc.
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,9 @@ const COMPANIES = {
   valle: { name: 'Confección del Valle', ruc: '20104498044', activities: ['WEAVING', 'CUTTING', 'SEWING'],
     people: ['gabriela.f:Gabriela:Flores', 'javier.n:Javier:Navarro', 'daniela.r:Daniela:Ríos'] },
 };
+
+// Otros scripts de datos reutilizan estas utilidades; la carga propia solo corre si este archivo es el principal.
+const isMain = resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url);
 
 const fail = (message) => { console.error('ERROR: ' + message); process.exit(1); };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -66,7 +69,7 @@ function prepareEnvironment() {
   console.log(`Entorno creado en ${envPath}. Arranca el stack con:\n  docker compose -p ${project} --env-file demo/.local/demo.env up -d --build web`);
 }
 
-if (process.argv.includes('--preparar-entorno')) {
+if (isMain && process.argv.includes('--preparar-entorno')) {
   prepareEnvironment();
   process.exit(0);
 }
@@ -91,13 +94,15 @@ function passwordOf(email) {
 let last = 0;
 async function api(method, path, session, body) {
   const safePath = path.replace(/^\/invitations\/[^/]+\/accept$/, '/invitations/[token]/accept');
+  const requestId = method === 'GET' ? null : randomUUID();
   for (let attempt = 0; ; attempt++) {
     await sleep(Math.max(0, 520 - (Date.now() - last)));
     last = Date.now();
     const response = await fetch(appUrl + '/api' + path, {
       method,
       headers: { ...(session ? { Authorization: 'Bearer ' + session.token } : {}),
-        ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(requestId ? { 'Idempotency-Key': requestId } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(60000),
     });
@@ -111,6 +116,7 @@ async function api(method, path, session, body) {
     if (response.ok) return data;
     const error = new Error(`${method} ${safePath}: HTTP ${response.status} ${data?.code ?? ''} ${data?.message ?? ''}`);
     error.status = response.status;
+    error.code = data?.code;
     throw error;
   }
 }
@@ -295,9 +301,13 @@ async function summary() {
   console.log('\nListo. Entra con un usuario de Hilandería Pima y abre ' + appUrl + '/trazabilidad');
 }
 
-try {
-  if (createAccounts) await ensureAccounts();
-  await seed();
-} catch (error) {
-  fail(error.message);
+if (isMain) {
+  try {
+    if (createAccounts) await ensureAccounts();
+    await seed();
+  } catch (error) {
+    fail(error.message);
+  }
 }
+
+export { COMPANIES, all, api, appUrl, createAccounts, ensureAccounts, fail, openSessions, sessions, sleep, waitFor };
