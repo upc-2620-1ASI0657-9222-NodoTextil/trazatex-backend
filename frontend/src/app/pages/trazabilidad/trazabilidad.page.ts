@@ -54,7 +54,13 @@ export class TrazabilidadPage {
         this.store.transferenciasDe(id).some((t) => t.origenId === mine || t.destinoId === mine);
     }));
   });
-  readonly bloque = computed(() => this.visibles().find((b) => b.id === this.bloqueId()) ?? this.visibles()[0]);
+  // Mientras falten relaciones, los bloques serían parciales y se fusionarían a la vista del usuario.
+  readonly cargando = computed(() => !this.session.esDueno() && (this.store.loading() || this.store.genealogiaPendiente()));
+  private readonly porTrazar = signal<{ id: string; aviso: boolean } | null>(null);
+  // El identificador de un bloque cambia si aparece un origen nuevo: en ese caso se sigue al lote seleccionado.
+  readonly bloque = computed(() => this.visibles().find((b) => b.id === this.bloqueId())
+    ?? this.visibles().find((b) => b.lotes.includes(this.selected() ?? ''))
+    ?? this.visibles()[0]);
   readonly L = computed(() => this.bloque() ? layout(this.store, this.bloque()!.lotes, true) : null);
   readonly idxBloque = computed(() => Math.max(0, this.visibles().findIndex((b) => b.id === this.bloque()?.id)));
   readonly sugerencias = computed(() => [...new Set(this.visibles().flatMap((b) => b.lotes))].sort());
@@ -75,9 +81,22 @@ export class TrazabilidadPage {
   });
 
   constructor() {
+    this.store.reintentarLinajesFallidos();
+    effect(() => {
+      if (!this.store.loading() && this.store.genealogiaPendiente())
+        queueMicrotask(() => void this.store.completarGenealogia());
+    });
+    effect(() => {
+      const pendiente = this.porTrazar();
+      if (pendiente && !this.cargando())
+        queueMicrotask(() => {
+          this.porTrazar.set(null);
+          this.ir(pendiente.id, pendiente.aviso);
+        });
+    });
     effect(() => {
       const blocks = this.visibles();
-      if (!this.store.loading() && !this.bloqueId() && blocks.length) {
+      if (!this.cargando() && !this.lote() && !this.porTrazar() && !this.bloqueId() && blocks.length) {
         const id = [...blocks].sort((a, b) => b.lotes.length - a.lotes.length)[0].id;
         this.bloqueId.set(id);
         queueMicrotask(() => void this.setBloque(id));
@@ -124,7 +143,12 @@ export class TrazabilidadPage {
       if (ids.length) this.ir(ids[0]);
       else this.ui.toast('No se encontraron lotes con ese nombre o identificador.', true);
     } catch (error) { this.ui.toast(errorMessage(error), true); }
-  }  ir(id: string, aviso = true) {
+  }
+  ir(id: string, aviso = true) {
+    if (this.cargando()) {
+      this.porTrazar.set({ id, aviso });
+      return;
+    }
     const b = this.visibles().find((x) => x.lotes.includes(id));
     if (!b) {
       if (aviso) this.ui.toast('El lote no pertenece a una genealogía visible.', true);

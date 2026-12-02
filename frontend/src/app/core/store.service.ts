@@ -343,6 +343,11 @@ export class StoreService {
   private selectedLineageCode?: string;
   private readonly requestedEvidence = new Set<string>();
   private readonly requestedLineages = new Set<string>();
+  // Lotes cuyos descendientes ya se conocen: se consultó su linaje o salieron como descendientes en el de otro.
+  private readonly lotesConLinaje = signal<ReadonlySet<string>>(new Set());
+  private readonly linajesFallidos = new Set<string>();
+  private completandoGenealogia?: Promise<void>;
+  readonly genealogiaPendiente = computed(() => this.misLotes().some(l => !this.lotesConLinaje().has(l.id)));
   private readonly pendingTransferDetails = new Set<string>();
   readonly loadedTransferDetails = signal<string[]>([]);
   private readonly drafts = inject(DraftStorage);
@@ -400,6 +405,7 @@ export class StoreService {
     this.batchDetails.clear();
     this.requestedEvidence.clear();
     this.requestedLineages.clear();
+    this.olvidarLinajes();
     this.pendingTransferDetails.clear();
     this.loadedTransferDetails.set([]);
     this.selectedLineageCode = undefined;
@@ -562,6 +568,7 @@ export class StoreService {
       this.divisiones.set([]);
       this.visibleFields.set({});
       this.requestedLineages.clear();
+      this.olvidarLinajes();
       this.lotes.set(batches.map((b) => this.remember(b)));
       this.maquinarias.set(
         machines.map((m) => {
@@ -670,6 +677,7 @@ export class StoreService {
           this.lotes.update(items => [...items.filter(item => !mapped.some(batch => batch.id === item.id)), ...mapped]);
           this.divisiones.update(items => [...items.filter(item => item.loteOrigenId !== split.parent.traceabilityId), { id: 'division-' + split.parent.id, loteOrigenId: split.parent.traceabilityId, lotesHijosIds: split.children.map(batch => batch.traceabilityId), operarioId: this.session.usuario()?.id ?? '', empresaId: split.parent.companyId, fecha: split.children[0].createdAt }]);
           this.requestedLineages.clear();
+          this.olvidarLinajes();
         } else if (/\/evidence(\/|$)/.test(path)) {
           await this.loadEvidence();
         } else if (path.startsWith('/quality/') && !path.endsWith('/discard')) {
@@ -1234,7 +1242,46 @@ export class StoreService {
       });
     }
     this.requestedLineages.add(code);
+    const completo = result.complete && !result.truncated;
+    const descendientes = completo ? batches.filter(b => (b.level ?? 0) > 0).map(b => b.traceabilityId) : [];
+    this.lotesConLinaje.update(previous => new Set([...previous, code, ...descendientes]));
     return batches.map(batch => batch.traceabilityId);
+  }
+  /** Pide las relaciones que faltan de los lotes propios, para no mostrar una genealogía partida. */
+  completarGenealogia(): Promise<void> {
+    return this.completandoGenealogia ??= this.cargarRelaciones().finally(() => (this.completandoGenealogia = undefined));
+  }
+  reintentarLinajesFallidos() {
+    if (!this.linajesFallidos.size) return;
+    this.lotesConLinaje.update(previous => new Set([...previous].filter(code => !this.linajesFallidos.has(code))));
+    this.linajesFallidos.clear();
+  }
+  private olvidarLinajes() {
+    this.lotesConLinaje.set(new Set());
+    this.linajesFallidos.clear();
+  }
+  private async cargarRelaciones() {
+    const token = this.session.token();
+    const seleccionado = this.selectedLineageCode;
+    // El más antiguo primero: su linaje ya trae a sus descendientes y ahorra consultas.
+    const siguiente = () => this.misLotes()
+      .filter(l => !this.lotesConLinaje().has(l.id))
+      .sort((a, b) => a.fechaRegistro.localeCompare(b.fechaRegistro))[0]?.id;
+    for (let code = siguiente(); code && token === this.session.token(); code = siguiente()) {
+      try {
+        await this.loadLineage(code);
+      } catch (error) {
+        // Con el límite de peticiones agotado no tiene sentido seguir pidiendo.
+        const limitado = error instanceof HttpErrorResponse && error.status === 429;
+        const fallidos = limitado ? this.misLotes().map(l => l.id).filter(id => !this.lotesConLinaje().has(id)) : [code];
+        fallidos.forEach(id => this.linajesFallidos.add(id));
+        this.lotesConLinaje.update(previous => new Set([...previous, ...fallidos]));
+      }
+    }
+    if (token !== this.session.token()) return;
+    this.selectedLineageCode = seleccionado ?? this.selectedLineageCode;
+    if (this.linajesFallidos.size)
+      this.lineageStatus.set('No se pudo cargar parte de la genealogía. Vuelve a abrir esta pantalla para reintentar.');
   }
   async refreshUnreadCount(): Promise<void> {
     const token = this.session.token();

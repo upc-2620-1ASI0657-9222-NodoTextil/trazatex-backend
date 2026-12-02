@@ -130,6 +130,7 @@ export interface ApiEvidence {
   createdAt: string;
 }
 export interface VisibleBatch extends ApiBatch {
+  level?: number;
   failureCause?: string;
   qualityTests?: { criterionName: string; expectedValue: string; obtainedValue: string; unit: string; testResult: string }[];
   kind: 'BATCH';
