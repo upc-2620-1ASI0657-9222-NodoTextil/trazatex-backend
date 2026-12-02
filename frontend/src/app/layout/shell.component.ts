@@ -25,6 +25,7 @@ export const NAV: NavItem[] = [
   { path: '/lotes', label: 'Lotes', icon: 'lot', roles: [O, A] },
   { path: '/procesos', label: 'Transformaciones', icon: 'process', roles: [O, A] },
   { path: '/calidad', label: 'Calidad', icon: 'quality', roles: [A] },
+  { path: '/fallas', label: 'Fallas', icon: 'failure', roles: [A] },
   { path: '/transferencias', label: 'Transferencias', icon: 'transfer', roles: [O, A] },
   { path: '/analitica', label: 'Analítica', icon: 'analytics', roles: [A] },
   { path: '/maquinaria', label: 'Maquinaria', icon: 'machine', roles: [O, A] },

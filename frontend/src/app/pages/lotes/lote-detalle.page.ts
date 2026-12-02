@@ -5,13 +5,14 @@ import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { DENSITY } from '../../shared/density';
 import { SHARED, UiService } from '../../shared/ui';
+import { AccionesFallaComponent, CALIDAD_BLOQUEADA } from '../../shared/acciones-falla.component';
 import { DividirLoteDialog, ProductoFinalDialog } from './lote-dialogs';
 
 type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidencias';
 
 @Component({
   selector: 'app-lote-detalle',
-  imports: [...SHARED, ...DENSITY, DividirLoteDialog, ProductoFinalDialog],
+  imports: [...SHARED, ...DENSITY, DividirLoteDialog, ProductoFinalDialog, AccionesFallaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (lote(); as l) {
@@ -59,7 +60,7 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
             }
 </ng-template>
 
-        @if (d.bloqueado && d.tono !== 'hist') {
+        @if (d.bloqueado && d.tono !== 'hist' && !(bloqueadaPorCalidad(l) && !session.esDueno())) {
           <div
             class="notice"
             [class.notice--fail]="d.tono === 'fail'"
@@ -79,6 +80,10 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
               }
             </span>
           </div>
+        }
+
+        @if (bloqueadaPorCalidad(l) && !session.esDueno()) {
+          <app-acciones-falla [loteId]="l.id" />
         }
 
         @if (!propio && !session.esDueno()) {
@@ -458,6 +463,9 @@ export class LoteDetallePage {
     ...this.store.padres(this.id()).map((id) => ({ id, rel: 'Padre' })),
     ...this.store.hijos(this.id()).map((id) => ({ id, rel: 'Derivado' })),
   ]);
+  bloqueadaPorCalidad(l: { calidad: string; fase: string }) {
+    return CALIDAD_BLOQUEADA.includes(l.calidad) && l.fase !== 'Descartado';
+  }
   private readonly nombresRelacionados = effect(() => {
     if (!this.store.loading()) this.store.solicitarNombres(this.relacionados().map((r) => r.id));
   });

@@ -1,5 +1,5 @@
 import { formDraft } from '../../shared/form-draft.directive';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ControlCalidad } from '../../core/models';
@@ -162,6 +162,28 @@ export class CalidadPage {
   readonly selId = signal<string | null>(null);
   readonly sel = computed(() => this.store.control(this.selId()) ?? null);
   loteSel = '';
+  // «Evaluar»/«Reevaluar» desde un lote llegan aquí con el lote ya elegido (/calidad?evaluar=código).
+  readonly evaluar = input<string>();
+  private preseleccionado = '';
+  private readonly abrirPedido = effect(() => {
+    const codigo = this.evaluar();
+    if (!codigo || this.preseleccionado === codigo || this.store.loading()) return;
+    const lote = this.store.lote(codigo);
+    if (!lote) return;
+    untracked(() => {
+      const activo = this.store.controlActivo(codigo);
+      if (activo) {
+        this.preseleccionado = codigo;
+        void this.router.navigate(['/calidad', activo.id]);
+        return;
+      }
+      const permitido = this.store.puedeIniciarControl(lote);
+      this.preseleccionado = codigo;
+      if (!this.session.esAdmin() || !this.store.esPropio(lote)) this.ui.toast('Solo el Administrador de la empresa responsable puede iniciar el control.', true);
+      else if (!permitido.ok) this.ui.toast(permitido.motivo, true);
+      else this.abrirNuevo(codigo);
+    });
+  });
 
   readonly pendientes = computed(() => this.store.misLotes().filter((l) => this.store.puedeIniciarControl(l).ok));
   readonly paginaPend = computed(() => paginar(this.pendientes(), this.page(), this.size()));
@@ -200,7 +222,7 @@ export class CalidadPage {
     this.loteSel = loteId;
     this.nuevo.set(true);
   }
-  readonly draft = formDraft('quality/start', () => ({ lote: this.loteSel }), value => { this.loteSel = value.lote; });
+  readonly draft = formDraft('quality/start', () => ({ lote: this.loteSel }), value => { if (!this.preseleccionado) this.loteSel = value.lote; });
   async iniciar(loteId: string) {
     const r = await this.store.iniciarControl(loteId);
     if (!r.ok) return this.ui.toast(r.error, true);

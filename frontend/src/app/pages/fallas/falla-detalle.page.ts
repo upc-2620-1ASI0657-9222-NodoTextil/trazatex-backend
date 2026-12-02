@@ -1,6 +1,6 @@
 import { formDraft } from '../../shared/form-draft.directive';
 import { DENSITY } from '../../shared/density';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
@@ -27,18 +27,19 @@ import { tonoFalla } from './fallas.page';
           <div>
             <a class="eyebrow" routerLink="/fallas" style="text-decoration:none">Fallas</a>
             <h2 class="page-title">Falla de {{ store.etiquetaLote(f.loteId) }}</h2>
-            <p class="page-lead">Código de falla: <app-copy-id [id]="f.id" /></p>
-            <p class="page-lead">
+            <p class="falla-meta">Código de falla: <app-copy-id [id]="f.id" /></p>
+            <p class="falla-meta">
               Causa: @if (store.puedeVer('causaFalla', f.empresaId)) {<b>{{ f.causa || 'por registrar' }}</b>} @else {<app-priv />} /
               Generada el <span class="num">{{ f.fecha | fecha }}</span>
             </p>
-            <p class="page-lead">
+            <p class="falla-meta">
               Lote <app-lot-link [id]="f.loteId" /> <span class="small muted">Código de lote: <span class="id">{{ f.loteId }}</span></span> / {{ lote?.material || 'Lote histórico' }} / {{ store.nombreEmpresa(f.empresaId) }} /
               <app-badge [text]="estado" [tone]="tonoFalla(estado)" />
             </p>
           </div>
           <div class="actions">
             <a class="btn btn--ghost" [routerLink]="['/trazabilidad']" [queryParams]="{ lote: f.loteId }"><app-icon name="trace" [size]="16" /> Impacto en genealogía</a>
+            <a class="btn btn--ghost" [routerLink]="['/calidad', f.controlId]"><app-icon name="quality" [size]="16" /> Control de origen</a>
             @if (gestiona) {
               <app-action icon="quality" [reason]="pendiente ? null : razonCerrada(estado)" (run)="reevaluar()">Enviar a reevaluación</app-action>
               <app-action icon="x" cls="btn--danger" [tipRight]="true" [reason]="pendiente ? null : razonCerrada(estado)" (run)="confirmarDescarte.set(true)">Descartar lote</app-action>
@@ -48,12 +49,25 @@ import { tonoFalla } from './fallas.page';
           </div>
         </header>
 
+        @if (pideRegistro() && pendiente) {
+          <div class="notice notice--warn" role="status" style="margin-bottom:1rem">
+            <app-icon name="failure" />
+            <span>Para descartar, registra primero la causa y la cantidad afectada en «Registro y decisión» y pulsa «Descartar lote».</span>
+          </div>
+        }
+
         @if (estado === 'En reevaluación') {
           <div class="notice notice--warn" style="margin-bottom:1rem">
             <app-icon name="lock" />
             <span>El lote está <b>Por reevaluar</b> y sigue bloqueado. Una Reevaluación Conforme resolverá la falla; si vuelve a fallar, la decisión queda pendiente otra vez.
-              @if (gestiona) { <a routerLink="/calidad">Ir a Calidad</a>. }
             </span>
+            @if (gestiona) {
+              @if (store.controlActivo(f.loteId); as activo) {
+                <a class="btn btn--primary btn--sm" [routerLink]="['/calidad', activo.id]">Ir a la reevaluación</a>
+              } @else {
+                <a class="btn btn--primary btn--sm" routerLink="/calidad" [queryParams]="{ evaluar: f.loteId }">Ir a la reevaluación</a>
+              }
+            }
           </div>
         }
 
@@ -73,7 +87,7 @@ import { tonoFalla } from './fallas.page';
               </div>
             </app-fold>
 
-            <app-fold n="02" title="Registro y decisión" [summary]="estado">
+            <app-fold n="02" title="Registro y decisión" [summary]="estado" [open]="pideRegistro()">
               @if (gestiona && !f.estado) {
                 <div class="form-grid" [appDraft]="draft">
                   <label class="field span-all"><span>Causa</span><app-sugerido [opciones]="causas()" [(ngModel)]="causa" placeholder="p. ej. tensión excesiva en tejido" /></label>
@@ -171,6 +185,9 @@ import { tonoFalla } from './fallas.page';
     }
   `,
   styles: `
+    .falla-meta { margin: .3rem 0 0; font-size: .82rem; color: var(--brown-ink); }
+    .falla-meta app-lot-link { margin-right: .35rem; }
+    :host ::ng-deep .falla-meta app-lot-link a { color: var(--green-700); }
     .rel { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .4rem; }
     .rel li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding-bottom: .4rem; border-bottom: 1px dashed var(--hair); }
     .rel li.hit { background: var(--carmine-paper); padding: .35rem .4rem; }
@@ -217,9 +234,23 @@ export class FallaDetallePage {
       this.observaciones = f.observaciones ?? '';
     }
   }
+  /** Llega con «Descartar» desde el lote o el control: abre la confirmación o pide completar el registro. */
+  readonly accion = input<string>();
+  private accionAtendida = false;
+  readonly pideRegistro = signal(false);
+  private readonly atenderAccion = effect(() => {
+    const falla = this.falla();
+    if (this.accion() !== 'descartar' || this.accionAtendida || !falla || this.store.loading()) return;
+    if (!this.session.esAdmin() || falla.discardPending || this.store.estadoFalla(falla) !== 'Pendiente de decisión') return;
+    this.accionAtendida = true;
+    untracked(() => {
+      if (falla.causa && !errorKilos(falla.cantidadAfectadaKg)) this.confirmarDescarte.set(true);
+      else this.pideRegistro.set(true);
+    });
+  });
   razonCerrada(e: string) {
     return e === 'En reevaluación'
-      ? 'El lote ya fue enviado a reevaluación. Finaliza la Reevaluación en Calidad.'
+      ? 'El lote está en reevaluación: la decisión vuelve a habilitarse si el nuevo control sale con falla.'
       : `La falla está ${e}: no admite nuevas decisiones.`;
   }
   readonly draft = formDraft(() => 'quality/failure/' + this.id(), () => ({ causa: this.causa, cantidad: this.cantidad, observaciones: this.observaciones }), value => {

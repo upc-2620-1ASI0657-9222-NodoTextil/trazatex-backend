@@ -9,6 +9,7 @@ import { cancelReasonText } from '../../core/api-models';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
+import { AccionesFallaComponent } from '../../shared/acciones-falla.component';
 import { SugeridoComponent } from '../../shared/sugerido.component';
 import { PASOS_CONTROL } from './calidad.page';
 
@@ -16,7 +17,7 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
 
 @Component({
   selector: 'app-control-detalle',
-  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent, AccionesFallaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (control() && !store.lote(control()!.loteId)) {
@@ -48,6 +49,9 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
         }
         @if (c.status === 'CANCELLED') {
           <div class="notice notice--warn" role="alert">No se pudo iniciar este control: {{ cancelReason(c.cancelReason) }}. Regresa a Calidad para revisar el lote.</div>
+        }
+        @if (c.fin && r === 'Con falla' && !session.esDueno()) {
+          <app-acciones-falla [loteId]="c.loteId" [enlaceFallas]="true" />
         }
         <div class="split">
           <div class="folds">
@@ -132,7 +136,7 @@ export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'te
             <app-fold title="Datos generales" [summary]="c.tipo + ' / ' + store.nombreUsuario(c.administradorId)" [open]="true">
               <dl class="dl">
                 <dt>Código de control</dt><dd class="id">{{ store.referencia(c.id) }}</dd>
-                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /> <span class="small muted">Código de lote: <span class="id">{{ c.loteId }}</span></span></dd>
+                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /> <span class="small muted" style="display:block">Código de lote: <span class="id">{{ c.loteId }}</span></span></dd>
                 <dt>Estado del lote</dt><dd><app-lot-status [lote]="lote" [showAvail]="false" /></dd>
                 <dt>Tipo</dt><dd>{{ c.tipo }}</dd>
                 <dt>Responsable</dt><dd>{{ store.nombreUsuario(c.administradorId) }}</dd>

@@ -17,18 +17,6 @@ type Vista = 'pendientes' | 'confirmadas' | 'resueltas' | 'derivadas';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page" [class.embedded-failures]="embedded()">
-      @if (!embedded()) {
-      <header class="page-head">
-        <div>
-          <div class="eyebrow">{{ session.esDueno() ? 'Cadena licenciada' : store.nombreEmpresa(session.empresaId()) }}</div>
-          <h2 class="page-title">Fallas</h2>
-          <p class="page-lead">Generadas por controles con pruebas Con falla. El Administrador decide reevaluar o descartar.</p>
-        </div>
-        @if (!session.esAdmin()) {
-          <app-readonly />
-        }
-      </header>
-      }
 
       <app-subnav panel="fallas" [items]="vistas()" [(active)]="vista" (activeChange)="page.set(0)" label="Vistas de fallas" />
       <div appTabPanel="fallas" [tabActive]="vista()">

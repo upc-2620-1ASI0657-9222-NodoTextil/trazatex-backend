@@ -31,7 +31,7 @@ export const routes: Routes = [
       { path: 'procesos/:id', canActivate: [roles(O, A)], loadComponent: () => import('./pages/procesos/proceso-detalle.page').then((m) => m.ProcesoDetallePage), title: 'Transformación / TrazaTex' },
       { path: 'calidad', canActivate: [roles(A)], loadComponent: () => import('./pages/calidad/calidad.page').then((m) => m.CalidadPage), title: 'Calidad / TrazaTex' },
       { path: 'calidad/:id', canActivate: [roles(A)], loadComponent: () => import('./pages/calidad/control-detalle.page').then((m) => m.ControlDetallePage), title: 'Calidad / TrazaTex' },
-      { path: 'fallas', redirectTo: () => inject(Router).parseUrl('/analitica?seccion=fallas'), pathMatch: 'full' },
+      { path: 'fallas', pathMatch: 'full', canActivate: [roles(A)], loadComponent: () => import('./pages/fallas/fallas.page').then((m) => m.FallasPage), title: 'Fallas / TrazaTex' },
       { path: 'fallas/:id', canActivate: [roles(A)], loadComponent: () => import('./pages/fallas/falla-detalle.page').then((m) => m.FallaDetallePage), title: 'Fallas / TrazaTex' },
       { path: 'transferencias', canActivate: [roles(O, A)], loadComponent: () => import('./pages/transferencias.page').then((m) => m.TransferenciasPage), title: 'Transferencias / TrazaTex' },
       { path: 'maquinaria', canActivate: [roles(O, A)], loadComponent: () => import('./pages/maquinaria.page').then((m) => m.MaquinariaPage), title: 'Maquinaria / TrazaTex' },

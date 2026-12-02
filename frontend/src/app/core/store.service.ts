@@ -231,10 +231,10 @@ export class StoreService {
     ['Procesado', 'Dividido', 'Descartado'].includes(l.fase) || l.productoFinal;
 
   private motivoRetencion(l: Lote): string {
-    const falla = this.fallaAbiertaDe(l.id);
-    if (falla) return `Retenido por calidad: la falla ${this.referencia(falla.id)} espera la decisión del administrador (reevaluar o descartar).`;
-    if (l.calidad === 'Con falla') return 'Retenido por calidad: su último control registró pruebas Con falla y espera la decisión del administrador.';
     if (l.calidad === 'Por reevaluar') return 'Retenido por calidad hasta que se finalice su Reevaluación.';
+    const falla = this.fallaAbiertaDe(l.id);
+    if (falla) return `Retenido por calidad: la falla (código de falla: ${this.referencia(falla.id)}) espera la decisión del administrador (reevaluar o descartar).`;
+    if (l.calidad === 'Con falla') return 'Retenido por calidad: su último control registró pruebas Con falla y espera la decisión del administrador.';
     if (l.calidad === 'Posible falla derivada') return 'Retenido por calidad: un lote relacionado en su genealogía tiene una falla confirmada.';
     return 'Este lote está bloqueado por calidad. Revisa su control o la falla asociada antes de continuar.';
   }
