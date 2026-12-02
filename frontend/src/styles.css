@@ -1163,3 +1163,21 @@ h1, h2, h3, h4, .page-title, .sheet-title { text-align: left; }
   body.printing-qr, body.printing-qr :has(.qr-printable) { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
   @page { margin: 1cm; }
 }
+
+/* Reporte de Analítica: «Descargar reporte» imprime la sección visible bajo el logo, la empresa y la fecha. */
+.report-head { display: none; }
+@media print {
+  body.printing-report, body.printing-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-report { background: #fff !important; }
+  body.printing-report::before, body.printing-report::after { display: none !important; }
+  body.printing-report :is(.rail, .scrim, .topbar, .toasts, .no-print, app-drawer, app-dialog) { display: none !important; }
+  body.printing-report app-fallas :is(.filters, app-pager button, app-pager .ps) { display: none !important; }
+  body.printing-report .kpi:first-child .muted { color: #eee2cd !important; }
+  body.printing-report :is(app-root, app-shell, .shell, .main, .content, app-analitica) {
+    display: block !important; margin: 0 !important; padding: 0 !important; width: auto !important;
+    height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important;
+  }
+  body.printing-report .report-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4pt; margin: 0 0 14pt; }
+  body.printing-report .report-head img { width: 220px; height: auto; }
+  body.printing-report :is(.kpi, .metric-row, .row-card) { break-inside: avoid; }
+}

@@ -1,6 +1,6 @@
 import { ActivatedRoute } from '@angular/router';
 import { FallasPage } from './fallas/fallas.page';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { ApiService, errorMessage } from '../core/api.service';
@@ -31,8 +31,13 @@ function date(days = 0) {
   selector: 'app-analitica', imports: [...SHARED,...DENSITY,FormsModule,DecimalPipe,FallasPage], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
-      <p class="page-lead">Indicadores calculados con los registros de Producción y Calidad de {{ store.nombreEmpresa(session.empresaId()) }}.</p>
-      <form class="filters" (ngSubmit)="load()">
+      <header class="report-head">
+        <img src="/brand/wordmark-verde-480.webp" alt="TrazaTex" width="220" />
+        <strong>{{ store.nombreEmpresa(session.empresaId()) }}</strong>
+        <span>{{ fechaReporte() | fecha }}</span>
+      </header>
+      <p class="page-lead no-print">Indicadores calculados con los registros de Producción y Calidad de {{ store.nombreEmpresa(session.empresaId()) }}.</p>
+      <form class="filters no-print" (ngSubmit)="load()">
         <label class="field"><span>Desde</span><input class="input" type="date" name="from" [(ngModel)]="from" [max]="to || hoy" required /></label>
         <label class="field"><span>Hasta</span><input class="input" type="date" name="to" [(ngModel)]="to" [min]="from" [max]="hoy" required /></label>
         <button class="btn btn--primary" type="submit" [disabled]="loading()">Consultar</button>
@@ -44,7 +49,10 @@ function date(days = 0) {
       @if (loading()) { <p role="status">Consultando indicadores…</p> }
       @if (data(); as d) {
         <p class="small muted">Periodo: {{ d.from }} al {{ d.to }} · America/Lima · Actualizado: {{ d.generatedAt | fecha }}</p>
-        <app-subnav panel="analitica" [items]="tabs" [(active)]="tab" label="Secciones de analítica" />
+        <app-subnav class="no-print" panel="analitica" [items]="tabs" [(active)]="tab" label="Secciones de analítica" />
+        <div class="report-actions no-print">
+          <button class="btn btn--ghost" type="button" (click)="descargar()" [disabled]="loading()"><app-icon name="download" [size]="16" /> Descargar reporte</button>
+        </div>
         <div appTabPanel="analitica" [tabActive]="tab()">
         @switch (tab()) {
           @case ('calidad') {
@@ -89,11 +97,12 @@ function date(days = 0) {
           }
         }
         </div>
-        <p class="small muted" style="margin-top:1rem">Los indicadores se actualizan al recibir los eventos de las operaciones. Pulsa Consultar para actualizar.</p>
+        <p class="small muted no-print" style="margin-top:1rem">Los indicadores se actualizan al recibir los eventos de las operaciones. Pulsa Consultar para actualizar.</p>
       }
     </div>
   `,
   styles: `
+    .report-actions { display:flex; justify-content:flex-end; margin:0 0 .75rem; }
     .sheet-head .sheet-title { color: var(--cream); }
     .metric-row { display:grid; grid-template-columns:minmax(8rem,1fr) 1fr auto; gap:1rem; align-items:center; padding:.75rem 0; border-bottom:1px dashed var(--hair); }
     progress { width:100%; height:.7rem; accent-color:var(--green-800); }
@@ -103,6 +112,9 @@ function date(days = 0) {
 export class AnaliticaPage {
   readonly store=inject(StoreService); readonly session=inject(SessionService);
   private readonly api=inject(ApiService);
+  private readonly cdr=inject(ChangeDetectorRef);
+  private readonly host: ElementRef<HTMLElement>=inject(ElementRef);
+  readonly fechaReporte=signal('');
   readonly data=signal<Summary|null>(null); readonly loading=signal(false); readonly error=signal('');
   readonly names=names; readonly tab=signal(inject(ActivatedRoute).snapshot.queryParamMap.get('seccion') === 'fallas' ? 'fallas' : 'calidad');
   readonly tabs=[{id:'calidad',label:'Calidad'},{id:'fallas',label:'Fallas'},{id:'tiempos',label:'Tiempos'},{id:'perdidas',label:'Pérdidas'}];
@@ -110,6 +122,17 @@ export class AnaliticaPage {
   readonly totalFailures=computed(() => this.data()?.failureCauses.reduce((n,r) => n+r.count,0) ?? 0);
   from=date(-29); to=date(); readonly hoy=date();
   constructor() { void this.load(); }
+  /** Imprime la sección visible; el navegador permite guardarla como PDF. */
+  async descargar() {
+    this.fechaReporte.set(new Date().toISOString());
+    this.cdr.detectChanges();
+    await this.host.nativeElement.querySelector<HTMLImageElement>('.report-head img')?.decode?.().catch(() => undefined);
+    const body=document.body;
+    const terminar=() => { body.classList.remove('printing-report'); window.removeEventListener('afterprint', terminar); };
+    body.classList.add('printing-report');
+    window.addEventListener('afterprint', terminar);
+    try { window.print(); } catch { terminar(); }
+  }
   percentage(status:string) { return this.data()?.quality.find(r => r.status===status)?.percentage ?? 0; }
   period(days:number) { this.from=date(-days); this.to=date(); void this.load(); }
   async load() {
