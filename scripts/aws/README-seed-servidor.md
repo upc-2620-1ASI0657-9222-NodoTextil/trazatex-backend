@@ -122,6 +122,20 @@ abre con `default_transaction_read_only=on`. El otro único acceso a la base es 
 estado en `deferred_email` (nunca el cuerpo, que contiene el enlace). Además lee, dentro de `notification` y
 `organization`, los dominios bloqueados y si SendGrid y Chequea están configurados (sí/no, sin sus valores).
 
+## En vivo: la cuarta empresa y otras invitaciones manuales
+
+El script no cubre lo que invites a mano después. Si ese correo es de un dominio bloqueado, **la invitación no
+llegará**. Para abrir el enlace, lee el token (aparece en pantalla: no lo proyectes ni lo compartas):
+
+```bash
+docker compose -f compose.yaml -f compose.aws.yaml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d orgaccess_db -tA' <<'SQL'
+SELECT token FROM invitations WHERE email = 'correo.invitado@upc.pe' AND status = 'PENDING';
+SQL
+```
+
+y abre `<baseUrl>/invitations/<token>`. El correo va en minúsculas. La cuarta empresa también necesita un RUC
+real que Chequea.pe acepte.
+
 ## Pruebas
 
 ```bash
