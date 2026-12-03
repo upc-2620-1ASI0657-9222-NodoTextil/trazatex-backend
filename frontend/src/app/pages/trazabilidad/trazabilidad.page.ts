@@ -95,6 +95,11 @@ export class TrazabilidadPage {
 
   constructor() {
     this.store.reintentarLinajesFallidos();
+    // Los lotes que esta empresa envió o recibió conservan su nombre: viene en el detalle de la transferencia.
+    effect(() => {
+      const lotes = this.bloque()?.lotes;
+      if (lotes && !this.cargando()) this.store.solicitarNombres(lotes);
+    });
     const reloj = setInterval(() => void this.actualizar(), REFRESCO_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(reloj));
     // Al volver a esta pantalla no se espera al siguiente ciclo.

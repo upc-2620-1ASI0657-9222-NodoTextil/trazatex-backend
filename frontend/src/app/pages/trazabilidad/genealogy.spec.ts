@@ -275,6 +275,15 @@ describe('Punto 6: refresco suave de la genealogía', () => {
     expect(calls).toEqual([]);
   });
 
+  it('nombra en el árbol los lotes que viajaron en una transferencia propia y deja en «—» los demás', async () => {
+    const { page, el, ver, store, fixture } = await abrir();
+    page.ir('TT-PADRE');
+    fixture.detectChanges();
+    store.transferSummaries.set({ 'TT-AJENO': { name: 'Lote Norte', quantityKg: 1, materialType: 'Algodón' } });
+    await ver(() => expect(el.querySelector('[data-node="TT-AJENO"] .row1 b')!.textContent).toBe('Lote Norte'));
+    expect(el.querySelector('[data-node="TT-OTRO"] .row1 b')!.textContent).toBe('—');
+  });
+
   it('un refresco gasta como mucho tres consultas de linaje', async () => {
     const { page } = await abrir();
     calls.length = 0;
