@@ -279,7 +279,7 @@ describe('Punto 6: refresco suave de la genealogía', () => {
     const { page } = await abrir();
     calls.length = 0;
     await page.actualizar();
-    expect(calls.filter(c => c.includes('/lineage')).length).toBeLessThanOrEqual(3);
+    expect(calls.filter(c => /\/(lineage|family)$/.test(c)).length).toBeLessThanOrEqual(3);
     expect(calls).toContain('/batches');
   });
 });

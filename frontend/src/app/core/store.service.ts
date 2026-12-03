@@ -371,6 +371,7 @@ export class StoreService {
   readonly actualizando = signal(false);
   readonly actualizadoEn = signal(0);
   private cambios = 0;
+  private familiaNoDisponibleHasta = 0;
   private turnoLinaje = 0;
   // Lotes cuyo linaje hay que leer antes de mostrar su cambio, con los intentos fallidos de cada uno.
   private readonly porRevisar = new Map<string, number>();
@@ -1166,10 +1167,27 @@ export class StoreService {
     if (token !== this.session.token()) return;
     return this.aplicarLinaje(code, result);
   }
+  /**
+   * Pide la familia completa (incluye las ramas hermanas). Si ese servicio aún no está desplegado o falla,
+   * usa el linaje de siempre y deja de intentarlo unos minutos.
+   */
+  private async pedirLinaje(batchId: string): Promise<A.ApiLineage> {
+    const base = '/traceability/batches/' + batchId;
+    if (Date.now() < this.familiaNoDisponibleHasta) return this.api.request<A.ApiLineage>('GET', base + '/lineage');
+    try {
+      return await this.api.request<A.ApiLineage>('GET', base + '/family');
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && [401, 403, 429].includes(error.status)) throw error;
+      const graph = await this.api.request<A.ApiLineage>('GET', base + '/lineage');
+      // Un lote que todavía no llegó a Trazabilidad no significa que falte el servicio.
+      if (errorCode(error) !== 'BATCH_NOT_FOUND') this.familiaNoDisponibleHasta = Date.now() + 5 * 60_000;
+      return graph;
+    }
+  }
   private async consultarLinaje(code: string): Promise<A.ApiLineage> {
     const read = async (attempt = 0): Promise<A.ApiLineage> => {
       try {
-        const graph = await this.api.request<A.ApiLineage>('GET', '/traceability/batches/' + this.batchId(code) + '/lineage');
+        const graph = await this.pedirLinaje(this.batchId(code));
         const own = this.lote(code)?.empresaId === this.session.empresaId();
         const expectedChildren = this.divisionDe(code)?.lotesHijosIds.length ?? (own && this.lote(code)?.fase === 'Dividido' ? 2 : 0);
         const actualChildren = graph.edges.filter(edge => edge.from === this.batchId(code) && edge.type === 'SPLIT_INTO').length;
@@ -1295,7 +1313,16 @@ export class StoreService {
     }
     this.requestedLineages.add(code);
     const completo = result.complete && !result.truncated;
-    const descendientes = completo ? batches.filter(b => (b.level ?? 0) > 0).map(b => b.traceabilityId) : [];
+    // Quedan conocidos los descendientes del consultado y los hijos de una división (tienen un solo origen).
+    // Una rama hermana que sale de una mezcla puede tener más orígenes: su linaje se pide aparte.
+    const alcanzados = new Set([this.batchId(code)]);
+    for (let creció = true; creció; ) {
+      creció = false;
+      for (const edge of result.edges)
+        if (alcanzados.has(edge.from) && !alcanzados.has(edge.to)) { alcanzados.add(edge.to); creció = true; }
+    }
+    for (const edge of result.edges) if (edge.type === 'SPLIT_INTO') alcanzados.add(edge.to);
+    const descendientes = completo ? batches.filter(b => alcanzados.has(b.id)).map(b => b.traceabilityId) : [];
     this.lotesConLinaje.update(previous => new Set([...previous, code, ...descendientes]));
     return batches.map(batch => batch.traceabilityId);
   }

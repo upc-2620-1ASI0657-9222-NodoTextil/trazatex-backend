@@ -446,7 +446,7 @@ describe('Enlace /lotes/<Traceability ID> abierto directamente (FE-I1)', () => {
     await vi.waitFor(() => expect(api.calls).toContain('GET /traceability/batches/foreign-id/lineage'));
     expect(api.calls).toEqual([
       'GET /traceability/lineages?traceabilityId=TT-FOR-0002&size=100',
-      'GET /traceability/batches/foreign-id/lineage',
+      'GET /traceability/batches/foreign-id/family', 'GET /traceability/batches/foreign-id/lineage',
     ]);
     expect(store.nombreLote('TT-FOR-0002')).toBe(NOMBRE_OCULTO);
     expect(JSON.stringify(store.lotes())).not.toContain('Secreto del proveedor');
