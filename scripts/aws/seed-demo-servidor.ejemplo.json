@@ -1,0 +1,84 @@
+{
+  "baseUrl": "https://d3v4e27uzf6rpl.cloudfront.net",
+  "duenoLicencia": { "correo": "correo.del.dueno@upc.pe" },
+  "empresas": [
+    {
+      "nombre": "Hilandería Pima",
+      "ruc": "20000000001",
+      "actividades": ["SPINNING"],
+      "administrador": { "nombres": "Carlos", "apellidos": "Ramírez", "correo": "admin.pima@upc.pe" },
+      "operarios": [
+        { "nombres": "Brigitte", "apellidos": "Cárdenas", "correo": "operario1.pima@upc.pe", "puesto": "Operaria de hilatura" },
+        { "nombres": "Lucía", "apellidos": "Vargas", "correo": "operario2.pima@upc.pe", "puesto": "Operaria de recepción" }
+      ],
+      "maquinas": [
+        { "codigo": "HIL-01", "nombre": "Continua de anillos", "tipo": "Hiladora" },
+        { "codigo": "HIL-02", "nombre": "Carda de algodón", "tipo": "Carda" }
+      ]
+    },
+    {
+      "nombre": "Tejeduría Andina",
+      "ruc": "20000000028",
+      "actividades": ["WEAVING"],
+      "administrador": { "nombres": "Martín", "apellidos": "Salazar", "correo": "admin.andina@upc.pe" },
+      "operarios": [
+        { "nombres": "Diego", "apellidos": "Torres", "correo": "operario1.andina@upc.pe", "puesto": "Operario de tejido" },
+        { "nombres": "Valeria", "apellidos": "Rojas", "correo": "operario2.andina@upc.pe", "puesto": "Operaria de urdido" }
+      ],
+      "maquinas": [
+        { "codigo": "TEL-01", "nombre": "Telar circular", "tipo": "Telar de punto" },
+        { "codigo": "TEL-02", "nombre": "Urdidora seccional", "tipo": "Urdidora" }
+      ]
+    },
+    {
+      "nombre": "Tintorería Índigo",
+      "ruc": "20000000036",
+      "actividades": ["DYEING"],
+      "administrador": { "nombres": "Paola", "apellidos": "Mendoza", "correo": "admin.indigo@upc.pe" },
+      "operarios": [
+        { "nombres": "Andrés", "apellidos": "Castillo", "correo": "operario1.indigo@upc.pe", "puesto": "Operario de teñido" },
+        { "nombres": "Camila", "apellidos": "Paredes", "correo": "operario2.indigo@upc.pe", "puesto": "Operaria de acabados" }
+      ],
+      "maquinas": [
+        { "codigo": "TIN-01", "nombre": "Barca de teñido", "tipo": "Teñidora" },
+        { "codigo": "TIN-02", "nombre": "Secadora de tela", "tipo": "Secadora" }
+      ]
+    }
+  ],
+  "lotes": [
+    {
+      "nombre": "Algodón Pima A1", "material": "Fibra de algodón Pima", "kilos": 500,
+      "origen": "Piura", "proveedor": "Cooperativa Valle del Chira",
+      "caracteristicas": "Fibra extralarga, humedad 7 %",
+      "composicion": [{ "nombre": "Algodón", "porcentaje": 100 }]
+    },
+    {
+      "nombre": "Algodón Tangüis B1", "material": "Fibra de algodón Tangüis", "kilos": 350.5,
+      "origen": "Ica", "proveedor": "Agroindustrias del Sur",
+      "caracteristicas": "Fibra larga, color blanco",
+      "composicion": [{ "nombre": "Algodón", "porcentaje": 100 }]
+    },
+    {
+      "nombre": "Mezcla 70-30", "material": "Fibra mezcla algodón-poliéster", "kilos": 280,
+      "origen": "Lima", "proveedor": "Fibras Andinas SAC",
+      "caracteristicas": "Mezcla preparada para hilado",
+      "composicion": [{ "nombre": "Algodón", "porcentaje": 70 }, { "nombre": "Poliéster", "porcentaje": 30 }]
+    },
+    {
+      "nombre": "Mezcla triple C1", "material": "Fibra mezcla", "kilos": 120.5,
+      "origen": "Arequipa", "proveedor": "Fibras Andinas SAC",
+      "caracteristicas": "Mezcla de tres fibras",
+      "composicion": [
+        { "nombre": "Algodón", "porcentaje": 60 },
+        { "nombre": "Poliéster", "porcentaje": 30 },
+        { "nombre": "Elastano", "porcentaje": 10 }
+      ]
+    },
+    {
+      "nombre": "Algodón Pima A2", "material": "Fibra de algodón Pima", "kilos": 420,
+      "origen": "Piura", "proveedor": "Cooperativa Valle del Chira",
+      "caracteristicas": "Fibra extralarga, segunda cosecha",
+      "composicion": [{ "nombre": "Algodón", "porcentaje": 100 }]
+    }
+  ]
+}
