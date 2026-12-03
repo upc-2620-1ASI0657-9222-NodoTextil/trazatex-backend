@@ -56,6 +56,7 @@ export const SERVICE_ROUTES: readonly RutaServicio[] = [
   { method: 'GET', path: '/traceability/batches/{batchId}/ancestors', clase: 'estandar' },
   { method: 'GET', path: '/traceability/batches/{batchId}/descendants', clase: 'estandar' },
   { method: 'GET', path: '/traceability/batches/{batchId}/lineage', clase: 'estandar' },
+  { method: 'GET', path: '/traceability/batches/{batchId}/family', clase: 'estandar' },
   { method: 'GET', path: '/quality/batches', clase: 'estandar' },
   { method: 'POST', path: '/quality/batches/{batchId}/controls', clase: 'quality' },
   { method: 'GET', path: '/quality/controls', clase: 'estandar' },

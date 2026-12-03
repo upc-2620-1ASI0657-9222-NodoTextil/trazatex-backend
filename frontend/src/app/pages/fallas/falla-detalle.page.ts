@@ -1,15 +1,17 @@
 import { formDraft } from '../../shared/form-draft.directive';
 import { DENSITY } from '../../shared/density';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
+import { SugeridoComponent } from '../../shared/sugerido.component';
+import { errorKilos } from '../../shared/validaciones';
 import { tonoFalla } from './fallas.page';
 
 @Component({
   selector: 'app-falla-detalle',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (falla() && !store.lote(falla()!.loteId)) {
@@ -24,18 +26,20 @@ import { tonoFalla } from './fallas.page';
         <header class="page-head">
           <div>
             <a class="eyebrow" routerLink="/fallas" style="text-decoration:none">Fallas</a>
-            <h2 class="page-title">Falla <app-copy-id [id]="f.id" /></h2>
-            <p class="page-lead">
+            <h2 class="page-title">Falla de {{ store.etiquetaLote(f.loteId) }}</h2>
+            <p class="falla-meta">Código de falla: <app-copy-id [id]="f.id" /></p>
+            <p class="falla-meta">
               Causa: @if (store.puedeVer('causaFalla', f.empresaId)) {<b>{{ f.causa || 'por registrar' }}</b>} @else {<app-priv />} /
               Generada el <span class="num">{{ f.fecha | fecha }}</span>
             </p>
-            <p class="page-lead">
-              Lote <app-lot-link [id]="f.loteId" /> <span class="id small muted">{{ f.loteId }}</span> / {{ lote?.material || 'Lote histórico' }} / {{ store.nombreEmpresa(f.empresaId) }} /
+            <p class="falla-meta">
+              Lote <app-lot-link [id]="f.loteId" /> <span class="small muted">Código de lote: <span class="id">{{ f.loteId }}</span></span> / {{ lote?.material || 'Lote histórico' }} / {{ store.nombreEmpresa(f.empresaId) }} /
               <app-badge [text]="estado" [tone]="tonoFalla(estado)" />
             </p>
           </div>
           <div class="actions">
             <a class="btn btn--ghost" [routerLink]="['/trazabilidad']" [queryParams]="{ lote: f.loteId }"><app-icon name="trace" [size]="16" /> Impacto en genealogía</a>
+            <a class="btn btn--ghost" [routerLink]="['/calidad', f.controlId]"><app-icon name="quality" [size]="16" /> Control de origen</a>
             @if (gestiona) {
               <app-action icon="quality" [reason]="pendiente ? null : razonCerrada(estado)" (run)="reevaluar()">Enviar a reevaluación</app-action>
               <app-action icon="x" cls="btn--danger" [tipRight]="true" [reason]="pendiente ? null : razonCerrada(estado)" (run)="confirmarDescarte.set(true)">Descartar lote</app-action>
@@ -45,12 +49,25 @@ import { tonoFalla } from './fallas.page';
           </div>
         </header>
 
+        @if (pideRegistro() && pendiente) {
+          <div class="notice notice--warn" role="status" style="margin-bottom:1rem">
+            <app-icon name="failure" />
+            <span>Para descartar, registra primero la causa y la cantidad afectada en «Registro y decisión» y pulsa «Descartar lote».</span>
+          </div>
+        }
+
         @if (estado === 'En reevaluación') {
           <div class="notice notice--warn" style="margin-bottom:1rem">
             <app-icon name="lock" />
             <span>El lote está <b>Por reevaluar</b> y sigue bloqueado. Una Reevaluación Conforme resolverá la falla; si vuelve a fallar, la decisión queda pendiente otra vez.
-              @if (gestiona) { <a routerLink="/calidad">Ir a Calidad</a>. }
             </span>
+            @if (gestiona) {
+              @if (store.controlActivo(f.loteId); as activo) {
+                <a class="btn btn--primary btn--sm" [routerLink]="['/calidad', activo.id]">Ir a la reevaluación</a>
+              } @else {
+                <a class="btn btn--primary btn--sm" routerLink="/calidad" [queryParams]="{ evaluar: f.loteId }">Ir a la reevaluación</a>
+              }
+            }
           </div>
         }
 
@@ -70,11 +87,11 @@ import { tonoFalla } from './fallas.page';
               </div>
             </app-fold>
 
-            <app-fold n="02" title="Registro y decisión" [summary]="estado">
+            <app-fold n="02" title="Registro y decisión" [summary]="estado" [open]="pideRegistro()">
               @if (gestiona && !f.estado) {
                 <div class="form-grid" [appDraft]="draft">
-                  <label class="field span-all"><span>Causa</span><input class="input" [(ngModel)]="causa" placeholder="p. ej. tensión excesiva en tejido" /></label>
-                  <label class="field"><span>Cantidad afectada (kg)</span><input class="input num" type="number" min="0" [max]="lote.cantidadKg" [(ngModel)]="cantidad" /></label>
+                  <label class="field span-all"><span>Causa</span><app-sugerido [opciones]="causas()" [(ngModel)]="causa" placeholder="p. ej. tensión excesiva en tejido" /></label>
+                  <label class="field"><span>Cantidad afectada (kg)</span><input class="input num" type="number" min="0.1" step="0.1" [max]="lote.cantidadKg" [(ngModel)]="cantidad" /></label>
                   <label class="field span-all"><span>Observaciones <small class="muted">(internas, siempre privadas)</small></span><textarea class="textarea" [(ngModel)]="observaciones"></textarea></label>
                 </div>
                 @if (error()) {<p class="err" role="alert" style="margin-top:.5rem">{{ error() }}</p>}
@@ -148,9 +165,9 @@ import { tonoFalla } from './fallas.page';
       </div>
 
       @if (confirmarDescarte()) {
-        <app-dialog [title]="'Descartar ' + f.loteId" eyebrow="Decisión sobre la falla" (closed)="confirmarDescarte.set(false)">
+        <app-dialog [title]="'Descartar ' + store.etiquetaLote(f.loteId)" eyebrow="Decisión sobre la falla" (closed)="confirmarDescarte.set(false)">
           <ul class="small" style="padding-left:1.1rem;margin:0">
-            <li>{{ f.loteId }} pasará a fase <b>Descartado</b> y quedará como lote histórico.</li>
+            <li>{{ store.etiquetaLote(f.loteId) }} pasará a fase <b>Descartado</b> y quedará como lote histórico.</li>
             <li>La falla {{ store.referencia(f.id) }} pasará a <b>Confirmada</b>.</li>
             @if (candidatos().length) {
               <li>{{ candidatos().join(', ') }} quedarán en <b>bloqueo preventivo</b> (Posible falla derivada).</li>
@@ -168,6 +185,9 @@ import { tonoFalla } from './fallas.page';
     }
   `,
   styles: `
+    .falla-meta { margin: .3rem 0 0; font-size: .82rem; color: var(--brown-ink); }
+    .falla-meta app-lot-link { margin-right: .35rem; }
+    :host ::ng-deep .falla-meta app-lot-link a { color: var(--green-700); }
     .rel { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .4rem; }
     .rel li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding-bottom: .4rem; border-bottom: 1px dashed var(--hair); }
     .rel li.hit { background: var(--carmine-paper); padding: .35rem .4rem; }
@@ -186,6 +206,7 @@ export class FallaDetallePage {
   readonly candidatos = computed(() => this.store.relacionadosDerivados(this.falla()!.loteId));
   readonly confirmarDescarte = signal(false);
   readonly error = signal('');
+  readonly causas = computed(() => [...new Set(this.store.fallas().map((f) => f.causa).filter(Boolean))]);
   causa = '';
   cantidad: number | null = null;
   observaciones = '';
@@ -213,22 +234,36 @@ export class FallaDetallePage {
       this.observaciones = f.observaciones ?? '';
     }
   }
+  /** Llega con «Descartar» desde el lote o el control: abre la confirmación o pide completar el registro. */
+  readonly accion = input<string>();
+  private accionAtendida = false;
+  readonly pideRegistro = signal(false);
+  private readonly atenderAccion = effect(() => {
+    const falla = this.falla();
+    if (this.accion() !== 'descartar' || this.accionAtendida || !falla || this.store.loading()) return;
+    if (!this.session.esAdmin() || falla.discardPending || this.store.estadoFalla(falla) !== 'Pendiente de decisión') return;
+    this.accionAtendida = true;
+    untracked(() => {
+      if (falla.causa && !errorKilos(falla.cantidadAfectadaKg)) this.confirmarDescarte.set(true);
+      else this.pideRegistro.set(true);
+    });
+  });
   razonCerrada(e: string) {
     return e === 'En reevaluación'
-      ? 'El lote ya fue enviado a reevaluación. Finaliza la Reevaluación en Calidad.'
+      ? 'El lote está en reevaluación: la decisión vuelve a habilitarse si el nuevo control sale con falla.'
       : `La falla está ${e}: no admite nuevas decisiones.`;
   }
   readonly draft = formDraft(() => 'quality/failure/' + this.id(), () => ({ causa: this.causa, cantidad: this.cantidad, observaciones: this.observaciones }), value => {
     this.causa = value.causa; this.cantidad = value.cantidad; this.observaciones = value.observaciones;
   });
   async guardar() {
-    if (!this.causa.trim() || this.cantidad === null || this.cantidad <= 0) {
-      this.error.set('Registra la causa y una cantidad afectada mayor que cero.');
+    if (!this.causa.trim() || this.cantidad === null || errorKilos(this.cantidad)) {
+      this.error.set('Registra la causa y una cantidad afectada de al menos 0,1 kg.');
       return false;
     }
     const lote = this.store.lote(this.falla()!.loteId)!;
-    if (this.cantidad !== null && (this.cantidad <= 0 || this.cantidad > lote.cantidadKg))
-      { this.error.set(`La cantidad afectada debe estar entre 0 y ${lote.cantidadKg} kg.`); return false; }
+    if (this.cantidad > lote.cantidadKg)
+      { this.error.set(`La cantidad afectada debe estar entre 0,1 y ${lote.cantidadKg} kg.`); return false; }
     this.error.set('');
     const result = await this.store.actualizarFalla(this.id(), { causa: this.causa || undefined, cantidadAfectadaKg: this.cantidad ?? undefined, observaciones: this.observaciones || undefined });
     if (!result.ok) return false;
@@ -238,7 +273,7 @@ export class FallaDetallePage {
   }
   async reevaluar() {
     const algo = !!this.causa.trim() || this.cantidad !== null || !!this.observaciones.trim();
-    const completo = !!this.causa.trim() && this.cantidad !== null && this.cantidad > 0;
+    const completo = !!this.causa.trim() && this.cantidad !== null && !errorKilos(this.cantidad);
     const mensaje = algo && !completo
       ? 'Hay datos del registro sin guardar (para guardarlos hacen falta la causa y una cantidad mayor que cero). Reevaluar no los exige. ¿Enviar el lote a reevaluación sin guardarlos? Seguirá bloqueado hasta finalizar el nuevo control.'
       : '¿Enviar el lote a reevaluación? Seguirá bloqueado hasta finalizar el nuevo control.';

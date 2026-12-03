@@ -1,5 +1,5 @@
 import { formDraft } from '../../shared/form-draft.directive';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ControlCalidad } from '../../core/models';
@@ -31,7 +31,7 @@ export const PASOS_CONTROL = ['Lote', 'Pruebas', 'Revisar resultado', 'Finalizar
           <div class="rows">
             @for (l of paginaPend(); track l.id) {
               <button type="button" class="row-card {{ l.calidad === 'No revisado' ? 'row-card--busy' : 'row-card--warn' }}" (click)="abrirNuevo(l.id)">
-                <span class="rc-id">{{ l.id }}</span>
+                <span class="rc-id">{{ l.material }}</span>
                 <span class="rc-state">{{ store.tipoControlPara(l) }}</span>
                 <app-icon class="rc-figure" name="quality" [size]="42" /><span class="rc-title">{{ l.nombre }}</span>
                 <span class="rc-meta">{{ l.calidad }} / <span class="num">{{ l.cantidadKg | kg }}</span> / iniciar control</span>
@@ -69,8 +69,8 @@ export const PASOS_CONTROL = ['Lote', 'Pruebas', 'Revisar resultado', 'Finalizar
           <div class="rows">
             @for (c of pagina(); track c.id) {
               @let r = res(c);
-              <button type="button" class="row-card {{ r === 'Conforme' ? 'row-card--ok' : r === 'Con falla' ? 'row-card--fail' : 'row-card--warn' }}" [class.is-sel]="selId() === c.id" [attr.title]="store.refControl(c)" (click)="selId.set(c.id)">
-                <span class="rc-id" [attr.title]="store.refControl(c)">{{ store.referencia(c.id) }}</span>
+              <button type="button" class="row-card {{ r === 'Conforme' ? 'row-card--ok' : r === 'Con falla' ? 'row-card--fail' : 'row-card--warn' }}" [class.is-sel]="selId() === c.id" (click)="selId.set(c.id)">
+                <span class="rc-id">Control</span>
                 <span class="rc-state">{{ r }}</span>
                 <app-icon class="rc-figure" name="quality" [size]="42" /><span class="rc-title">{{ store.tituloControl(c) }}</span>
                 <span class="rc-meta">{{ c.pruebas.length }} prueba(s) / <span class="num">{{ c.inicio | fecha: false }}</span>@if (session.esDueno()) { / {{ store.nombreEmpresa(c.empresaId) }}}</span>
@@ -89,7 +89,7 @@ export const PASOS_CONTROL = ['Lote', 'Pruebas', 'Revisar resultado', 'Finalizar
 
     @if (sel(); as c) {
       @let r = res(c);
-      <app-drawer [title]="store.tituloControl(c)" [eyebrow]="store.referencia(c.id)" [sub]="'Lote ' + c.loteId + ' / ' + store.nombreEmpresa(c.empresaId)" (closed)="selId.set(null)">
+      <app-drawer [title]="store.tituloControl(c)" eyebrow="Control de calidad" [sub]="'Lote ' + store.etiquetaLote(c.loteId) + ' / ' + store.nombreEmpresa(c.empresaId)" (closed)="selId.set(null)">
         <app-badge [text]="r" [tone]="r === 'Conforme' ? 'ok' : r === 'Con falla' ? 'fail' : 'busy'" />
         <section class="d-section">
           <h3>Datos generales</h3>
@@ -124,7 +124,7 @@ export const PASOS_CONTROL = ['Lote', 'Pruebas', 'Revisar resultado', 'Finalizar
           <select class="select" [(ngModel)]="loteSel">
             <option value="" disabled>Selecciona un lote…</option>
             @for (l of pendientes(); track l.id) {
-              <option [value]="l.id">{{ l.nombre || l.material }} / {{ l.id }} / {{ l.calidad }}</option>
+              <option [value]="l.id">{{ l.nombre || l.material }} / {{ l.material }} / {{ l.calidad }}</option>
             }
           </select>
           <span class="hint">Lotes disponibles sin control activo. El tipo de control se determina por su estado e historial.</span>
@@ -162,6 +162,28 @@ export class CalidadPage {
   readonly selId = signal<string | null>(null);
   readonly sel = computed(() => this.store.control(this.selId()) ?? null);
   loteSel = '';
+  // «Evaluar»/«Reevaluar» desde un lote llegan aquí con el lote ya elegido (/calidad?evaluar=código).
+  readonly evaluar = input<string>();
+  private preseleccionado = '';
+  private readonly abrirPedido = effect(() => {
+    const codigo = this.evaluar();
+    if (!codigo || this.preseleccionado === codigo || this.store.loading()) return;
+    const lote = this.store.lote(codigo);
+    if (!lote) return;
+    untracked(() => {
+      const activo = this.store.controlActivo(codigo);
+      if (activo) {
+        this.preseleccionado = codigo;
+        void this.router.navigate(['/calidad', activo.id]);
+        return;
+      }
+      const permitido = this.store.puedeIniciarControl(lote);
+      this.preseleccionado = codigo;
+      if (!this.session.esAdmin() || !this.store.esPropio(lote)) this.ui.toast('Solo el Administrador de la empresa responsable puede iniciar el control.', true);
+      else if (!permitido.ok) this.ui.toast(permitido.motivo, true);
+      else this.abrirNuevo(codigo);
+    });
+  });
 
   readonly pendientes = computed(() => this.store.misLotes().filter((l) => this.store.puedeIniciarControl(l).ok));
   readonly paginaPend = computed(() => paginar(this.pendientes(), this.page(), this.size()));
@@ -200,7 +222,7 @@ export class CalidadPage {
     this.loteSel = loteId;
     this.nuevo.set(true);
   }
-  readonly draft = formDraft('quality/start', () => ({ lote: this.loteSel }), value => { this.loteSel = value.lote; });
+  readonly draft = formDraft('quality/start', () => ({ lote: this.loteSel }), value => { if (!this.preseleccionado) this.loteSel = value.lote; });
   async iniciar(loteId: string) {
     const r = await this.store.iniciarControl(loteId);
     if (!r.ok) return this.ui.toast(r.error, true);

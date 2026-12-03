@@ -40,7 +40,7 @@
       <section class="trace-detail" aria-live="polite">
         @if (selNode(); as n) {
           <header class="trace-detail-head">
-            <span class="detail-id">{{ n.kind === 'lote' ? store.nombreLote(n.id) : n.kind === 'proceso' ? store.nombreProceso(procesoDe(n)) : n.kind === 'control' ? 'Control de calidad' : 'División de lote' }}</span>
+            <span class="detail-id">{{ n.kind === 'lote' ? (store.nombreConocido(n.id) ?? store.nombreLote(n.id)) : n.kind === 'proceso' ? store.nombreProceso(procesoDe(n)) : n.kind === 'control' ? 'Control de calidad' : 'División de lote' }}</span>
           </header>
         }
         <div class="trace-detail-scroll">
@@ -55,6 +55,7 @@
             <button type="button" class="clear-detail" (click)="selected.set(null); trace('ambos')">Limpiar selección</button>
             @if (selLote(); as l) {
               <dl class="detail-data">
+                <dt>Código de lote</dt><dd class="id">{{ l.id }}</dd>
                 <dt>Material</dt><dd>{{ l.material }}</dd>
                 <dt>Empresa</dt><dd>{{ store.nombreEmpresa(l.empresaId) }}</dd>
                 <dt>Estado</dt><dd>{{ l.fase }}</dd>
@@ -81,7 +82,7 @@
               </dl>
             } @else if (selControl(); as c) {
               <dl class="detail-data">
-                <dt>Lote</dt><dd>{{ c.loteId }}</dd>
+                <dt>Lote</dt><dd>{{ store.etiquetaLote(c.loteId) }}</dd>
                 <dt>Tipo</dt><dd>{{ c.tipo }}</dd>
                 <dt>Resultado</dt><dd>{{ resultado(c.id) }}</dd>
               </dl>
@@ -102,17 +103,18 @@
   <form class="trace-search" (submit)="$event.preventDefault(); buscar()" role="search">
     <div class="search-field">
       <app-icon name="search" [size]="16" />
-      <input class="input" name="lote" list="lot-ids" [ngModel]="query()" (ngModelChange)="query.set($event)"
-        placeholder="Buscar por nombre o Traceability ID" aria-label="Buscar lote" />
-      <datalist id="lot-ids">
-        @for (id of sugerencias(); track id) { <option [value]="id">{{ store.nombreLote(id) }}</option> }
-      </datalist>
+      <app-sugerido nombre="lote" [opciones]="sugerencias()" [ngModel]="query()" (ngModelChange)="query.set($event)"
+        [ngModelOptions]="{ standalone: true }" placeholder="Buscar por nombre o código de lote" etiqueta="Buscar lote" />
     @if (query()) { <button type="button" class="btn btn--ghost" aria-label="Limpiar búsqueda" (click)="query.set('')"><app-icon name="x" [size]="16" /></button> }
     </div>
     <button class="btn btn--primary" type="submit">Trazar</button>
+    @if (!session.esDueno()) {
+      <button class="btn btn--ghost trace-refresh" type="button" (click)="actualizar(true)" [disabled]="store.actualizando() || cargando()"
+        [attr.aria-busy]="store.actualizando()">Actualizar</button>
+    }
 
   </form>
-      @if (visibles().length) {
+      @if (visibles().length && !cargando()) {
         <div class="trace-controls">
         <nav class="trace-block-nav" aria-label="Seleccionar bloque genealógico">
           <button type="button" class="block-arrow" [disabled]="idxBloque() === 0" (click)="moverBloque(-1)" aria-label="Bloque anterior">
@@ -138,20 +140,29 @@
       }
 
       <div class="trace-tree" aria-label="Genealogía interactiva">
-        @if (L(); as L) {
+        @if (cargando()) {
+          <div class="tree-empty tree-loading" role="status">
+            <span class="tree-spinner" aria-hidden="true"></span>Cargando genealogía…
+          </div>
+        } @else if (L(); as L) {
           <div class="canvas" #canvas>
             <div class="stage-outer" [style.width.px]="L.width * zoom()" [style.height.px]="L.height * zoom()">
               <div class="stage" [style.width.px]="L.width" [style.height.px]="L.height" [style.transform]="'scale(' + zoom() + ')'">
                 @for (c of L.companies; track c.empresaId; let i = $index) {
-                  <div class="company" [style.left.px]="c.x" [style.width.px]="c.w">
+                  <div class="company" [style.left.px]="c.x" [style.top.px]="c.y" [style.width.px]="c.w" [style.height.px]="c.h">
                     <header><b>{{ store.nombreEmpresa(c.empresaId) }}</b></header>
                   </div>
                 }
             <svg class="edges" [attr.width]="L.width" [attr.height]="L.height" aria-hidden="true">
               @for (e of L.edges; track e.id) {
-                <path [attr.d]="e.d" class="edge edge--{{ e.kind }} {{ edgeState(e.from, e.to) }}" />
+                <path [attr.d]="e.d" class="edge edge--{{ e.kind }} {{ edgeState(e.from, e.to) }}" [class.edge--transfer]="!!e.label" />
               }
             </svg>
+            @for (e of L.edges; track e.id) {
+              @if (e.label; as tag) {
+                <span class="transfer-tag" [style.left.px]="tag.x" [style.top.px]="tag.y" [class.is-dim]="edgeState(e.from, e.to) === 'dim'">{{ tag.text }}</span>
+              }
+            }
             @for (n of L.nodes; track n.id) {
               @switch (n.kind) {
                 @case ('lote') {
@@ -170,11 +181,11 @@
                     [class.is-hist]="store.esHistorico(l) && !l.productoFinal"
                     [class.is-final]="l.productoFinal"
                     [class.is-dim]="dim(n)"
-                    [attr.title]="store.nombreLote(l.id) + ' / ' + l.id + ' / ' + l.fase + ' / ' + l.calidad + (store.disponibilidad(l).bloqueado && store.disponibilidad(l).tono !== 'hist' ? ' / ' + store.disponibilidad(l).motivo : '')"
+                    [attr.title]="store.etiquetaLote(l.id) + ' / ' + l.fase + ' / ' + l.calidad + (store.disponibilidad(l).bloqueado && store.disponibilidad(l).tono !== 'hist' ? ' / ' + store.disponibilidad(l).motivo : '')"
                     (click)="select(n.id)"
                   >
-                    <span class="row1"><b>{{ store.nombreLote(l.id) }}</b><span class="stg">{{ l.productoFinal ? 'Final' : etapaDe(l) }}</span></span>
-                    <span class="mat id">{{ l.id }}</span>
+                    <span class="row1"><b>{{ store.nombreConocido(l.id) ?? store.nombreLote(l.id) }}</b><span class="stg">{{ l.productoFinal ? 'Final' : etapaDe(l) }}</span></span>
+                    @if (store.nombreConocido(l.id)) {<span class="mat">{{ l.material }}</span>} @else {<span class="mat id">{{ l.id }}</span>}
                     <span class="meta">
                       <i class="qdot q-{{ tonoQ(l.calidad) }}"></i>
                       <span class="qtxt">{{ l.calidad }}</span>

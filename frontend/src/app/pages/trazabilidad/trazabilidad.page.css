@@ -34,7 +34,9 @@
   background: #fffdf8;
 }
 .search-field app-icon { color: #6c705e; flex: none; }
-.search-field .input {
+.search-field app-sugerido { flex: 1; min-width: 0; }
+.search-field ::ng-deep .fantasma { padding: 0; font-size: .82rem; }
+.search-field ::ng-deep .input {
   height: 2.45rem;
   min-height: 2.45rem;
   padding: .35rem 0;
@@ -193,14 +195,12 @@
 .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .company {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
   background: #fcfaf4;
   border: 1px solid rgb(15 46 32 / .6);
 }
 .company header {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   height: 45px;
   padding: .5rem .8rem;
@@ -220,6 +220,18 @@
   transition: opacity .15s ease;
 }
 .edge--control { stroke: #a08a73; }
+.edge--transfer { stroke-dasharray: 6 4; }
+.transfer-tag {
+  position: absolute;
+  z-index: 1;
+  max-width: 11rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 700 .6rem/13px var(--f-body);
+  color: #5b4129;
+}
+.transfer-tag.is-dim { opacity: .2; }
 .edge.hl { stroke: #0c2719; stroke-width: 2.75; }
 .edge.dim { opacity: .13; }
 .node {
@@ -302,6 +314,17 @@
 .ctl.ctl-fail .stamp { background: #a3263c; }
 .ctl.ctl-open .stamp { background: #a78b59; }
 .tree-empty { display: grid; place-items: center; min-height: 25rem; padding: 2rem; text-align: center; color: #555d4b; }
+.tree-loading { grid-auto-flow: row; align-content: center; gap: .8rem; }
+.tree-spinner {
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 3px solid rgb(15 46 32 / .2);
+  border-top-color: #0f2e20;
+  border-radius: 50%;
+  animation: tree-spin .8s linear infinite;
+}
+@keyframes tree-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .tree-spinner { animation: none; } }
 @media (max-width: 880px) {
   .trace-layout { grid-template-columns: minmax(10rem, 12rem) minmax(0, 1fr); gap: .6rem; }
   .trace-page { padding-inline: .75rem; }
@@ -500,3 +523,5 @@
 .node.lot :is(.mat, .meta) { color: #3d3023; opacity: 1; }
 .node:focus-visible { outline-color: #0c2719; }
 .node.is-sel { outline-color: #5b4129; }
+.trace-search:has(.trace-refresh) { grid-template-columns: minmax(0, 1fr) 7rem 7rem; }
+@media (max-width: 640px) { .trace-search:has(.trace-refresh) { grid-template-columns: minmax(0, 1fr) 5.5rem 5.9rem; } }

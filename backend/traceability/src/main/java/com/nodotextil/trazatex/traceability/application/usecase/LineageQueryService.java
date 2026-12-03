@@ -61,10 +61,35 @@ class LineageQueryService implements QueryLineageUseCase {
         return query(batchId, requesterCompanyId, LineageDirection.BOTH);
     }
 
+    @Override
+    public VisibleLineage family(UUID batchId, UUID requesterCompanyId) {
+        require(requesterCompanyId, "requesterCompanyId");
+        BatchData start = start(batchId);
+        LineageTraversal.Walk back = traversal.walk(start, true);
+        Map<UUID, LeveledBatch> batches = new LinkedHashMap<>();
+        batches.put(start.batchId(), new LeveledBatch(start, 0));
+        back.batches().forEach(b -> batches.putIfAbsent(b.data().batchId(), b));
+        Map<UUID, Integer> sources = new LinkedHashMap<>();
+        batches.values().forEach(b -> sources.put(b.data().batchId(), b.level()));
+        LineageTraversal.Walk forward = traversal.walkForward(sources);
+        forward.batches().forEach(b -> batches.putIfAbsent(b.data().batchId(), b));
+        Map<UUID, LeveledTransformation> transformations = new LinkedHashMap<>();
+        back.transformations().forEach(t -> transformations.putIfAbsent(t.data().transformationId(), t));
+        forward.transformations().forEach(t -> transformations.putIfAbsent(t.data().transformationId(), t));
+        Set<GraphEdge> edges = new LinkedHashSet<>(back.edges());
+        edges.addAll(forward.edges());
+        return view(start, requesterCompanyId, LineageDirection.BOTH, batches, transformations, edges,
+                back.complete() && forward.complete(), back.truncated() || forward.truncated());
+    }
+
+    private BatchData start(UUID batchId) {
+        return port.findBatch(batchId).filter(BatchData::isComplete)
+                .orElseThrow(() -> new NotFoundException(ErrorCodes.BATCH_NOT_FOUND, "El lote no existe."));
+    }
+
     private VisibleLineage query(UUID batchId, UUID requesterCompanyId, LineageDirection direction) {
         require(requesterCompanyId, "requesterCompanyId");
-        BatchData start = port.findBatch(batchId).filter(BatchData::isComplete)
-                .orElseThrow(() -> new NotFoundException(ErrorCodes.BATCH_NOT_FOUND, "El lote no existe."));
+        BatchData start = start(batchId);
         Map<UUID, LeveledBatch> batches = new LinkedHashMap<>();
         batches.put(start.batchId(), new LeveledBatch(start, 0));
         Map<UUID, LeveledTransformation> transformations = new LinkedHashMap<>();
@@ -87,6 +112,12 @@ class LineageQueryService implements QueryLineageUseCase {
             complete &= walk.complete();
             truncated |= walk.truncated();
         }
+        return view(start, requesterCompanyId, direction, batches, transformations, edges, complete, truncated);
+    }
+
+    /** Todo linaje sale por la política de autorización: aquí no se decide qué campos se ven. */
+    private VisibleLineage view(BatchData start, UUID requesterCompanyId, LineageDirection direction, Map<UUID, LeveledBatch> batches,
+                                Map<UUID, LeveledTransformation> transformations, Set<GraphEdge> edges, boolean complete, boolean truncated) {
         Map<UUID, List<TransferRecord>> transfers = direction == LineageDirection.BOTH ? port.transfersOf(batches.keySet()) : Map.of();
         Set<UUID> companies = new HashSet<>();
         batches.values().forEach(b -> companies.add(b.data().companyId()));

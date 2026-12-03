@@ -22,6 +22,8 @@ import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { DENSITY } from '../../shared/density';
 import { SHARED, UiService } from '../../shared/ui';
+import { SugeridoComponent } from '../../shared/sugerido.component';
+import { diaLocal, errorKilos } from '../../shared/validaciones';
 
 const PICK_STYLES = `
   .tm-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -66,7 +68,7 @@ const PICK_STYLES = `
                       [checked]="sel().includes(l.id)"
                       (change)="toggle(l.id)"
                     />
-                    <b class="id">{{ l.id }}</b>
+                    <b>{{ store.etiquetaLote(l.id) }}</b>
                     <span class="small">{{ l.material }}</span>
                     <span class="num muted">{{ l.cantidadKg | kg }}</span>
                     @if (d.bloqueado) {
@@ -104,8 +106,7 @@ const PICK_STYLES = `
                   <option value="" disabled>Selecciona…</option>
                   @for (m of maquinas(); track m.codigo) {
                     <option [value]="m.codigo" [disabled]="m.estado !== 'Activa'">
-                      {{ m.codigo }} / {{ m.nombre
-                      }}{{ m.estado !== 'Activa' ? ' — ' + m.estado : '' }}
+                      {{ nombreMaquina(m) }}{{ m.estado !== 'Activa' ? ' — ' + m.estado : '' }}
                     </option>
                   }
                 </select>
@@ -121,7 +122,7 @@ const PICK_STYLES = `
                 <dd>
                   <div class="chips">
                     @for (s of sel(); track s) {
-                      <span class="chip-id">{{ s }}</span>
+                      <span class="chip-id">{{ store.etiquetaLote(s) }}</span>
                     }
                   </div>
                 </dd>
@@ -195,6 +196,10 @@ export class NuevoProcesoDialog {
   readonly maquinas = computed(() =>
     this.store.maquinarias().filter((m) => m.empresaId === this.session.empresaId()),
   );
+  // El código solo acompaña al nombre cuando hay dos máquinas que se llaman igual.
+  nombreMaquina(m: { nombre: string; codigo: string }) {
+    return this.maquinas().filter((x) => x.nombre === m.nombre).length > 1 ? m.nombre + ' (' + m.codigo + ')' : m.nombre;
+  }
   readonly entrada = computed(() =>
     this.sel().reduce((s, id) => s + (this.store.lote(id)?.cantidadKg ?? 0), 0),
   );
@@ -246,7 +251,7 @@ interface Salida {
 
 @Component({
   selector: 'app-finalizar-proceso',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog [appDraft]="draft"
@@ -266,20 +271,16 @@ interface Salida {
             <div class="stack" style="gap:.5rem">
               @for (s of salidas(); track $index; let i = $index) {
                 <div class="out">
-                  <label class="field"><span>Tipo de material</span><select
-                    class="select"
+                  <label class="field"><span>Tipo de material</span><app-sugerido
+                    [opciones]="materiales()" [maxlength]="100"
                     [ngModel]="s.material"
                     (ngModelChange)="patch(i, { material: $event })"
-                    [attr.aria-label]="'Material salida ' + (i + 1)"
-                  >
-                    @for (m of materiales(); track m) {
-                      <option [value]="m">{{ m }}</option>
-                    }
-                  </select></label>
+                    [etiqueta]="'Material salida ' + (i + 1)"
+                  /></label>
                   <label class="field"><span>Cantidad (kg)</span><input
                     class="input num"
                     type="number"
-                    min="0"
+                    min="0.1"
                     step="0.1"
                     placeholder="kg"
                     [ngModel]="s.cantidadKg"
@@ -316,8 +317,8 @@ interface Salida {
                   <div class="form-grid">
                     <label class="field"
                       ><span>Distribuidor</span
-                      ><input
-                        class="input"
+                      ><app-sugerido
+                        [opciones]="distribuidores()"
                         [ngModel]="s.distribuidor"
                         (ngModelChange)="patch(i, { distribuidor: $event })"
                     /></label>
@@ -350,6 +351,7 @@ interface Salida {
                       ><input
                         class="input"
                         type="date"
+                        [min]="hoy"
                         [ngModel]="s.fechaSalida"
                         (ngModelChange)="patch(i, { fechaSalida: $event })"
                     /></label>
@@ -396,8 +398,8 @@ interface Salida {
               /></label>
               <label class="field"
                 ><span>Motivo del desperdicio</span
-                ><input
-                  class="input"
+                ><app-sugerido
+                  [opciones]="motivos()"
                   [(ngModel)]="motivo"
                   [disabled]="!desperdicio()"
                   placeholder="p. ej. retazos de corte"
@@ -543,7 +545,10 @@ export class FinalizarProcesoDialog {
   private readonly ui = inject(UiService);
   readonly proceso = input.required<Proceso>();
   readonly closed = output<void>();
-  readonly materiales = computed(() => [...new Set([...MATERIALES, ...this.store.misLotes().map(lote => lote.material)])].sort());
+  readonly materiales = computed(() => [...new Set([...this.store.misLotes().map(lote => lote.material), ...MATERIALES])]);
+  readonly distribuidores = computed(() => [...new Set(this.store.misLotes().map((l) => l.comercial?.distribuidor).filter(Boolean))]);
+  readonly motivos = computed(() => [...new Set(this.store.procesos().map((p) => p.motivoDesperdicio).filter(Boolean))]);
+  readonly hoy = diaLocal();
   readonly pasos = [
     'Lotes de salida',
     'Composición',
@@ -622,7 +627,7 @@ export class FinalizarProcesoDialog {
       ...s,
       {
         ...s[0],
-        nombre: s[0].material.slice(0, 20),
+        nombre: s[0].material.trim().slice(0, 20),
         cantidadKg: null,
         productoFinal: false,
         distribuidor: '',
@@ -639,12 +644,15 @@ export class FinalizarProcesoDialog {
     let e = '';
     if (
       this.paso() === 0 &&
-      this.salidas().some((s) => !s.nombre.trim() || s.nombre.trim().length > 20 || !(Number(s.cantidadKg) > 0))
+      this.salidas().some((s) => !s.material.trim() || !s.nombre.trim() || s.nombre.trim().length > 20 || !!errorKilos(s.cantidadKg))
     )
-      e = 'Cada salida necesita un nombre de hasta 20 caracteres y un peso mayor a 0 kg.';
+      e = 'Cada salida necesita tipo de material, un nombre de hasta 20 caracteres y un peso de al menos 0,1 kg.';
+    else if (this.paso() === 0 && this.salidas().some((s) => s.productoFinal && s.fechaSalida && s.fechaSalida < this.hoy))
+      e = 'La fecha de salida no puede ser anterior a hoy: el producto todavía no existe.';
     if (this.paso() === 1 && !this.comp().length) e = 'Cargando la composición de las entradas. Espera un momento.';
     if (this.paso() === 2) {
-      if (this.merma() < 0) e = 'Salida + desperdicio no puede superar la entrada.';
+      if (this.desperdicio() && errorKilos(this.desperdicio())) e = 'Desperdicio: ' + errorKilos(this.desperdicio()) + ' Deja 0 si no hubo.';
+      else if (this.merma() < 0) e = 'Salida + desperdicio no puede superar la entrada.';
       else if (this.salidaTotal() / this.entrada() < (this.proceso().tipo === 'Hilado' ? .6 : .8)) e = 'El peso de salida no alcanza el rendimiento mínimo: ' + (this.proceso().tipo === 'Hilado' ? '60 %' : '80 %') + '. Revisa los pesos.';
       else if (this.desperdicio() > 0 && !this.motivo.trim())
         e = 'Indica el motivo del desperdicio.';
@@ -660,7 +668,7 @@ export class FinalizarProcesoDialog {
       this.proceso().id,
       this.salidas().map((s) => ({
         nombre: s.nombre,
-        material: s.material,
+        material: s.material.trim(),
         cantidadKg: Number(s.cantidadKg),
         productoFinal: s.productoFinal,
         comercial: s.productoFinal

@@ -240,6 +240,9 @@ test('operario divide un lote y completa una transformación desde la interfaz',
   await page.getByRole('button', { name: 'Dividir', exact: true }).click();
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Continuar' }).click();
+  await expect(dialog.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+  await dialog.getByLabel('Nombre hijo 1', { exact: true }).fill('Parte Norte');
+  await dialog.getByLabel('Nombre hijo 2', { exact: true }).fill('Parte Sur');
   await dialog.getByLabel('Cantidad hijo 1', { exact: true }).fill('12');
   await dialog.getByLabel('Cantidad hijo 2', { exact: true }).fill('8');
   await dialog.getByRole('button', { name: 'Continuar' }).click();
@@ -495,7 +498,7 @@ test('genealogía busca datos reales y permite recorrer, filtrar y ampliar el á
   await page.getByRole('link', { name: 'Trazabilidad', exact: true }).click();
   await page.getByLabel('Buscar lote', { exact: true }).fill(batch.traceabilityId);
   await page.getByRole('button', { name: 'Trazar', exact: true }).click();
-  const root = page.locator('button.node.lot').filter({ hasText: batch.traceabilityId });
+  const root = page.locator('button.node.lot[data-node="' + batch.traceabilityId + '"]');
   await expect(root).toHaveCount(1);
   await expect(root).toHaveClass(/is-sel/);
   await expect(page.locator('.trace-detail')).toContainText('Dividido');

@@ -9,11 +9,15 @@ import { cancelReasonText } from '../../core/api-models';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
+import { AccionesFallaComponent } from '../../shared/acciones-falla.component';
+import { SugeridoComponent } from '../../shared/sugerido.component';
 import { PASOS_CONTROL } from './calidad.page';
+
+export const UNIDADES = ['%', 'mm', 'cm', 'g', 'g/m²', 'kg', 'N', 'cN/tex', 'tex', 'Ne', 'µm', 'pH', 'hilos/cm', 'grado'];
 
 @Component({
   selector: 'app-control-detalle',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent, AccionesFallaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (control() && !store.lote(control()!.loteId)) {
@@ -46,6 +50,9 @@ import { PASOS_CONTROL } from './calidad.page';
         @if (c.status === 'CANCELLED') {
           <div class="notice notice--warn" role="alert">No se pudo iniciar este control: {{ cancelReason(c.cancelReason) }}. Regresa a Calidad para revisar el lote.</div>
         }
+        @if (c.fin && r === 'Con falla' && !session.esDueno()) {
+          <app-acciones-falla [loteId]="c.loteId" [enlaceFallas]="true" />
+        }
         <div class="split">
           <div class="folds">
           <app-fold title="Resultado" [summary]="r ?? 'Sin pruebas registradas'" [open]="true">
@@ -59,7 +66,7 @@ import { PASOS_CONTROL } from './calidad.page';
                   Vista previa: al finalizar, el lote pasará a <b>{{ r ?? '—' }}</b>{{ r === 'Con falla' ? ' y se generará una falla automáticamente' : '' }}.
                 } @else if (r === 'Con falla') {
                   Se generó la falla
-                  @for (f of store.fallasDe(c.loteId); track f.id) {<a class="id" [routerLink]="['/fallas', f.id]" [attr.title]="f.id">{{ store.referencia(f.id) }}</a> }
+                  @for (f of store.fallasDe(c.loteId); track f.id) {<a [routerLink]="['/fallas', f.id]">Código de falla: {{ store.referencia(f.id) }}</a> }
                 } @else {
                   El lote quedó Conforme.
                 }
@@ -94,13 +101,17 @@ import { PASOS_CONTROL } from './calidad.page';
             @if (gestiona && !c.fin && c.status === 'IN_PROGRESS' && !c.finishPending) {
               <div class="test-form" [appDraft]="draft">
               <h3 class="label" style="margin-bottom:.6rem">Registrar prueba</h3>
-              <datalist id="quality-criteria">@for (value of criterios(); track value) { <option [value]="value"></option> }</datalist>
-              <datalist id="quality-units">@for (value of unidades(); track value) { <option [value]="value"></option> }</datalist>
               <div class="form-grid">
-                <label class="field"><span>Criterio</span><input class="input" [(ngModel)]="nueva.criterio" list="quality-criteria" placeholder="p. ej. Gramaje" /></label>
-                <label class="field"><span>Valor esperado</span><input class="input" [(ngModel)]="nueva.valorEsperado" placeholder="180 ± 5" /></label>
+                <label class="field"><span>Criterio</span><app-sugerido [opciones]="criterios()" [(ngModel)]="nueva.criterio" placeholder="p. ej. Gramaje" /></label>
+                <label class="field"><span>Valor esperado</span><app-sugerido [opciones]="esperados()" [(ngModel)]="nueva.valorEsperado" placeholder="180 ± 5" /></label>
                 <label class="field"><span>Valor obtenido</span><input class="input" [(ngModel)]="nueva.valorObtenido" /></label>
-                <label class="field"><span>Unidad</span><input class="input" [(ngModel)]="nueva.unidad" list="quality-units" placeholder="g/m²" /></label>
+                <label class="field"><span>Unidad</span>
+                  <select class="select" aria-label="Unidad" [ngModel]="otraUnidad() ? OTRA : nueva.unidad" (ngModelChange)="elegirUnidad($event)">
+                    <option value="" disabled>Elige la unidad</option>
+                    @for (u of unidades(); track u) { <option [value]="u">{{ u }}</option> }
+                    <option [value]="OTRA">Otra…</option>
+                  </select></label>
+                @if (otraUnidad()) {<label class="field"><span>Otra unidad</span><input class="input" [(ngModel)]="nueva.unidad" maxlength="30" /></label>}
                 <div class="field">
                   <span>Resultado</span>
                   <div class="seg">
@@ -124,8 +135,8 @@ import { PASOS_CONTROL } from './calidad.page';
           <div class="folds">
             <app-fold title="Datos generales" [summary]="c.tipo + ' / ' + store.nombreUsuario(c.administradorId)" [open]="true">
               <dl class="dl">
-                <dt>Identificador</dt><dd class="id">{{ c.id }}</dd>
-                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /></dd>
+                <dt>Código de control</dt><dd class="id">{{ store.referencia(c.id) }}</dd>
+                <dt>Lote</dt><dd><app-lot-link [id]="c.loteId" /> <span class="small muted" style="display:block">Código de lote: <span class="id">{{ c.loteId }}</span></span></dd>
                 <dt>Estado del lote</dt><dd><app-lot-status [lote]="lote" [showAvail]="false" /></dd>
                 <dt>Tipo</dt><dd>{{ c.tipo }}</dd>
                 <dt>Responsable</dt><dd>{{ store.nombreUsuario(c.administradorId) }}</dd>
@@ -142,10 +153,10 @@ import { PASOS_CONTROL } from './calidad.page';
       </div>
 
       @if (confirmar()) {
-        <app-dialog title="Finalizar control" [eyebrow]="store.referencia(c.id)" (closed)="confirmar.set(false)">
+        <app-dialog title="Finalizar control" [eyebrow]="c.tipo" (closed)="confirmar.set(false)">
           <p>Resultado derivado: <b>{{ r }}</b> ({{ c.pruebas.length }} pruebas).</p>
           <ul class="small" style="margin:.6rem 0 0;padding-left:1.1rem">
-            <li>El lote {{ c.loteId }} pasará a calidad <b>{{ r }}</b> y volverá a fase Disponible.</li>
+            <li>El lote {{ store.etiquetaLote(c.loteId) }} pasará a calidad <b>{{ r }}</b> y volverá a fase Disponible.</li>
             @if (r === 'Con falla') {
               @if (store.fallaAbiertaDe(c.loteId)) {
                 <li>La falla existente sigue pendiente de una nueva decisión administrativa.</li>
@@ -181,7 +192,16 @@ import { PASOS_CONTROL } from './calidad.page';
 export class ControlDetallePage {
   readonly cancelReason = cancelReasonText;
   readonly criterios = computed(() => [...new Set(this.store.misControles().flatMap(control => control.pruebas.map(test => test.criterio)))].sort());
-  readonly unidades = computed(() => [...new Set(this.store.misControles().flatMap(control => control.pruebas.map(test => test.unidad)))].sort());
+  readonly esperados = computed(() => [...new Set(this.store.misControles().flatMap(control => control.pruebas.map(test => test.valorEsperado)))]);
+  // Selector con las unidades habituales y las ya usadas; «Otra…» conserva el texto libre que admite el backend.
+  readonly unidades = computed(() => [...new Set([...UNIDADES, ...this.store.misControles().flatMap(control => control.pruebas.map(test => test.unidad))])].filter(Boolean));
+  readonly OTRA = '__otra__';
+  private readonly pideOtra = signal(false);
+  otraUnidad() { return this.pideOtra() || (!!this.nueva.unidad && !this.unidades().includes(this.nueva.unidad)); }
+  elegirUnidad(valor: string) {
+    this.pideOtra.set(valor === this.OTRA);
+    this.nueva.unidad = valor === this.OTRA ? '' : valor;
+  }
   readonly store = inject(StoreService);
   readonly session = inject(SessionService);
   private readonly ui = inject(UiService);

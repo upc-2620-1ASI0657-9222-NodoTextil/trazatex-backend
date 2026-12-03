@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ESTADOS_CALIDAD, FASES, Lote, MATERIALES } from '../../core/models';
+import { diaLocal } from '../../shared/validaciones';
 import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { DENSITY, SubnavItem, paginar } from '../../shared/density';
@@ -44,7 +45,7 @@ type Vista = 'todos' | 'disponibles' | 'operacion' | 'transferencia' | 'historic
           @for (l of pagina(); track l.id) {
             @let d = store.disponibilidad(l);
             <button type="button" class="row-card row-card--{{ d.tono }}" [class.is-sel]="sel()?.id === l.id" [class.is-dim]="store.esHistorico(l) && !l.productoFinal" (click)="selId.set(l.id)">
-              <span class="rc-id">{{ l.id }}</span>
+              <span class="rc-id">{{ l.material }}</span>
               <app-icon class="rc-figure" name="lot" [size]="42" />
               <span class="rc-state" [attr.data-tip]="d.bloqueado && d.tono !== 'hist' ? d.motivo : ''">@if (d.bloqueado && d.tono !== 'hist') {<app-icon name="lock" [size]="11" [stroke]="2" />}{{ l.productoFinal ? 'Producto final' : d.etiqueta }}@if (d.bloqueado && d.tono !== 'hist') {<span class="visually-hidden">: {{ d.motivo }}</span>}</span>
               <span class="rc-title">{{ l.nombre }}</span>
@@ -144,7 +145,8 @@ type Vista = 'todos' | 'disponibles' | 'operacion' | 'transferencia' | 'historic
         </label>
         <label class="field">
           <span>Registrado desde</span>
-          <input class="input" type="date" [ngModel]="fDesde()" (ngModelChange)="fDesde.set($event); page.set(0)" />
+          <input class="input" type="date" [max]="hoy" [ngModel]="fDesde()" (ngModelChange)="fDesde.set($event); page.set(0)" />
+          @if (fDesde() > hoy) {<small class="err" role="alert">No hay lotes registrados en fechas futuras.</small>}
         </label>
         <ng-container footer>
           <button class="btn btn--ghost btn--sm" type="button" (click)="limpiar()">Limpiar</button>
@@ -183,6 +185,7 @@ export class LotesPage {
   readonly fFase = signal('');
   readonly fCalidad = signal('');
   readonly fDesde = signal('');
+  readonly hoy = diaLocal();
   readonly page = signal(0);
   readonly size = signal(8);
   readonly nuevo = signal(false);

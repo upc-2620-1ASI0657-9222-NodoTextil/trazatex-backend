@@ -14,7 +14,7 @@ class FakeApi {
 }
 
 describe('Enviar a reevaluación no exige datos (FE-M12, US26 esc. 2)', () => {
-  async function preparar() {
+  async function preparar(accion?: string, registro: Record<string, unknown> = {}) {
     vi.stubGlobal('indexedDB', fakeIndexedDB());
     sessionStorage.clear();
     sessionStorage.setItem('trazatex.auth', JSON.stringify({
@@ -29,7 +29,8 @@ describe('Enviar a reevaluación no exige datos (FE-M12, US26 esc. 2)', () => {
     await vi.waitFor(() => expect(store.loading()).toBe(false));
     store.lotes.set([{ id: 'TT-1', empresaId: 'c1', nombre: 'Algodón', material: 'Algodón', cantidadKg: 100 } as never]);
     store.controles.set([{ id: 'ctrl-1', loteId: 'TT-1', empresaId: 'c1', tipo: 'Evaluación', status: 'FINISHED', fin: '2026-01-03T10:00:00Z', inicio: '2026-01-02T10:00:00Z', pruebas: [], evidencias: [] } as never]);
-    store.fallas.set([{ id: 'f1', loteId: 'TT-1', controlId: 'ctrl-1', empresaId: 'c1', fecha: '2026-01-02T10:00:00Z', evidencias: [] } as never]);
+    store.fallas.set([{ id: 'f1', loteId: 'TT-1', controlId: 'ctrl-1', empresaId: 'c1', fecha: '2026-01-02T10:00:00Z', evidencias: [], ...registro } as never]);
+    if (accion) store.lotes.update((lotes) => lotes.map((l) => ({ ...l, calidad: 'Con falla', fase: 'Disponible' } as never)));
     const ui = TestBed.inject(UiService);
     const confirm = vi.spyOn(ui, 'confirm').mockResolvedValue(true);
     vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
@@ -37,9 +38,12 @@ describe('Enviar a reevaluación no exige datos (FE-M12, US26 esc. 2)', () => {
     const actualizar = vi.spyOn(store, 'actualizarFalla').mockResolvedValue({ ok: true } as never);
     const fixture = TestBed.createComponent(FallaDetallePage);
     fixture.componentRef.setInput('id', 'f1');
+    if (accion) fixture.componentRef.setInput('accion', accion);
     await fixture.whenStable();
     fixture.detectChanges();
-    return { page: fixture.componentInstance, confirm, reevaluar, actualizar };
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, confirm, reevaluar, actualizar, el: fixture.nativeElement as HTMLElement };
   }
   afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -83,6 +87,25 @@ describe('Enviar a reevaluación no exige datos (FE-M12, US26 esc. 2)', () => {
     page.cantidad = 500;
     await page.reevaluar();
     expect(reevaluar).not.toHaveBeenCalled();
-    expect(page.error()).toContain('entre 0 y 100 kg');
+    expect(page.error()).toContain('entre 0,1 y 100 kg');
+  });
+
+  it('«Descartar» desde el lote sin causa registrada explica qué falta y abre el registro', async () => {
+    const { page, el } = await preparar('descartar');
+    expect(page.confirmarDescarte()).toBe(false);
+    expect(el.textContent).toContain('Para descartar, registra primero la causa');
+    expect(el.textContent).toContain('Cantidad afectada (kg)');
+  });
+
+  it('«Descartar» desde el lote con el registro completo pide la confirmación, sin descartar solo', async () => {
+    const { page } = await preparar('descartar', { causa: 'Humedad alta', cantidadAfectadaKg: 10 });
+    expect(page.confirmarDescarte()).toBe(true);
+  });
+
+  it('muestra el código de falla etiquetado en una línea que el tema no oculta', async () => {
+    const { el } = await preparar();
+    const linea = [...el.querySelectorAll('.falla-meta')].map((p) => p.textContent).join(' ');
+    expect(linea).toContain('Código de falla:');
+    expect(el.querySelector('.page-lead')).toBeNull();
   });
 });

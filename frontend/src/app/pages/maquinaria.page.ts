@@ -6,10 +6,11 @@ import { SessionService } from '../core/session.service';
 import { StoreService } from '../core/store.service';
 import { DENSITY, SubnavItem, paginar } from '../shared/density';
 import { SHARED, UiService } from '../shared/ui';
+import { SugeridoComponent } from '../shared/sugerido.component';
 
 @Component({
   selector: 'app-maquinaria',
-  imports: [...SHARED, ...DENSITY, FormsModule],
+  imports: [...SHARED, ...DENSITY, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page page--maquinaria">
@@ -35,11 +36,11 @@ import { SHARED, UiService } from '../shared/ui';
         <div class="rows">
           @for (m of pagina(); track m.codigo) {
             <button type="button" class="row-card {{ m.estado === 'Activa' ? 'row-card--ok' : m.estado === 'Fuera de servicio' ? 'row-card--warn' : 'row-card--hist' }}" [class.is-sel]="selCod() === m.codigo" (click)="selCod.set(m.codigo)">
-              <span class="rc-id">{{ m.codigo }}</span>
+              <span class="rc-id">{{ m.tipo }}</span>
               <app-icon class="rc-figure" name="machine" [size]="44" />
               <span class="rc-state">{{ m.estado }}</span>
               <span class="rc-title">{{ m.nombre }}</span>
-              <span class="rc-meta">{{ m.tipo }} / {{ usos(m.codigo) }} transformación(es)</span>
+              <span class="rc-meta">{{ usos(m.codigo) }} transformación(es)</span>
             </button>
           }
         </div>
@@ -53,7 +54,7 @@ import { SHARED, UiService } from '../shared/ui';
     </div>
 
     @if (sel(); as m) {
-      <app-drawer [title]="m.nombre" [eyebrow]="m.codigo" [sub]="m.tipo" (closed)="selCod.set(null)">
+      <app-drawer [title]="m.nombre" eyebrow="Maquinaria" [sub]="m.tipo" (closed)="selCod.set(null)">
         <app-badge [text]="m.estado" [tone]="m.estado === 'Activa' ? 'ok' : m.estado === 'Fuera de servicio' ? 'warn' : 'hist'" />
         <section class="d-section">
           <h3>Ficha</h3>
@@ -82,10 +83,7 @@ import { SHARED, UiService } from '../shared/ui';
         <div class="form-grid">
           <label class="field"><span>Código interno</span><input class="input" [(ngModel)]="f.codigo" placeholder="MQ-001" /></label>
           <label class="field"><span>Nombre</span><input class="input" [(ngModel)]="f.nombre" /></label>
-          <label class="field"><span>Tipo</span><input class="input" list="tipos-maquina" [(ngModel)]="f.tipo" placeholder="Selecciona o escribe" />
-            <datalist id="tipos-maquina">
-              @for (tipo of tiposConocidos(); track tipo) { <option [value]="tipo"></option> }
-            </datalist>
+          <label class="field"><span>Tipo</span><app-sugerido [opciones]="tiposConocidos()" [(ngModel)]="f.tipo" placeholder="p. ej. Hiladora" />
           </label>
         </div>
         @if (error()) {<p class="err" role="alert" style="margin-top:.6rem">{{ error() }}</p>}

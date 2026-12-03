@@ -17,18 +17,6 @@ type Vista = 'pendientes' | 'confirmadas' | 'resueltas' | 'derivadas';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page" [class.embedded-failures]="embedded()">
-      @if (!embedded()) {
-      <header class="page-head">
-        <div>
-          <div class="eyebrow">{{ session.esDueno() ? 'Cadena licenciada' : store.nombreEmpresa(session.empresaId()) }}</div>
-          <h2 class="page-title">Fallas</h2>
-          <p class="page-lead">Generadas por controles con pruebas Con falla. El Administrador decide reevaluar o descartar.</p>
-        </div>
-        @if (!session.esAdmin()) {
-          <app-readonly />
-        }
-      </header>
-      }
 
       <app-subnav panel="fallas" [items]="vistas()" [(active)]="vista" (activeChange)="page.set(0)" label="Vistas de fallas" />
       <div appTabPanel="fallas" [tabActive]="vista()">
@@ -52,11 +40,11 @@ type Vista = 'pendientes' | 'confirmadas' | 'resueltas' | 'derivadas';
           <div class="rows">
             @for (f of pagina(); track f.id) {
               @let e = store.estadoFalla(f);
-              <button type="button" class="row-card row-card--{{ e === 'Confirmada' ? 'hist' : tonoFalla(e) }}" [class.is-sel]="selId() === f.id" [attr.aria-label]="'Falla ' + store.referencia(f.id) + ', ' + e" (click)="selId.set(f.id)">
-                <span class="rc-id" [attr.title]="f.id">Falla {{ store.referencia(f.id) }}</span>
+              <button type="button" class="row-card row-card--{{ e === 'Confirmada' ? 'hist' : tonoFalla(e) }}" [class.is-sel]="selId() === f.id" [attr.aria-label]="'Falla de ' + store.etiquetaLote(f.loteId) + ', ' + e" (click)="selId.set(f.id)">
+                <span class="rc-id">Falla</span>
                 <span class="rc-state">{{ e }}</span>
-                <span class="rc-title">Causa: @if (store.puedeVer('causaFalla', f.empresaId)) {{{ f.causa || 'por registrar' }}} @else {privada}</span>
-                <span class="rc-meta">Lote {{ store.nombreLote(f.loteId) }} ({{ f.loteId }}) / Generada el <span class="num">{{ f.fecha | fecha: false }}</span></span>
+                <span class="rc-title">{{ store.etiquetaLote(f.loteId) }}</span>
+                <span class="rc-meta">Causa: @if (store.puedeVer('causaFalla', f.empresaId)) {{{ f.causa || 'por registrar' }}} @else {privada} / Generada el <span class="num">{{ f.fecha | fecha: false }}</span></span>
               </button>
             }
           </div>
@@ -71,10 +59,10 @@ type Vista = 'pendientes' | 'confirmadas' | 'resueltas' | 'derivadas';
           <div class="rows">
             @for (l of paginaDer(); track l.id) {
               <button type="button" class="row-card row-card--warn" (click)="router.navigate(['/trazabilidad'], { queryParams: { lote: l.id } })">
-                <span class="rc-id">{{ l.id }}</span>
+                <span class="rc-id">Derivada</span>
                 <span class="rc-state"><app-icon name="lock" [size]="11" [stroke]="2" /> Bloqueo preventivo</span>
-                <span class="rc-title">{{ l.material }}</span>
-                <span class="rc-meta">{{ store.nombreEmpresa(l.empresaId) }} / ver impacto en genealogía</span>
+                <span class="rc-title">{{ store.etiquetaLote(l.id) }}</span>
+                <span class="rc-meta">{{ l.material }} / {{ store.nombreEmpresa(l.empresaId) }} / ver impacto en genealogía</span>
               </button>
             }
           </div>
@@ -90,16 +78,15 @@ type Vista = 'pendientes' | 'confirmadas' | 'resueltas' | 'derivadas';
 
     @if (sel(); as f) {
       @let e = store.estadoFalla(f);
-      <app-drawer [title]="'Falla ' + store.referencia(f.id)" eyebrow="Falla" [sub]="'Lote ' + store.nombreLote(f.loteId) + ' (' + f.loteId + ') / ' + store.nombreEmpresa(f.empresaId)" (closed)="selId.set(null)">
+      <app-drawer [title]="'Falla de ' + store.etiquetaLote(f.loteId)" eyebrow="Falla" [sub]="store.nombreEmpresa(f.empresaId)" (closed)="selId.set(null)">
         <app-badge [text]="e" [tone]="tonoFalla(e)" />
         <section class="d-section">
           <h3>Registro</h3>
           <dl class="dl">
-            <dt>Identificador</dt><dd><app-copy-id [id]="f.id" /></dd>
             <dt>Causa</dt><dd>@if (store.puedeVer('causaFalla', f.empresaId)) {{{ f.causa || 'Por registrar' }}} @else {<app-priv />}</dd>
-            <dt>Lote</dt><dd><app-lot-link [id]="f.loteId" /> <span class="id small muted">{{ f.loteId }}</span></dd>
+            <dt>Lote</dt><dd><app-lot-link [id]="f.loteId" /></dd>
             <dt>Cantidad afectada</dt><dd>@if (store.puedeVer('cantidad', f.empresaId)) {<span class="num">{{ f.cantidadAfectadaKg | kg }}</span>} @else {<app-priv />}</dd>
-            <dt>Control</dt><dd><a class="id" [routerLink]="['/calidad', f.controlId]" [attr.title]="f.controlId">{{ store.refControl({ id: f.controlId }) }}</a></dd>
+            <dt>Control</dt><dd><a [routerLink]="['/calidad', f.controlId]">Ver el control que la originó</a></dd>
             <dt>Generada</dt><dd class="num">{{ f.fecha | fecha }}</dd>
           </dl>
         </section>

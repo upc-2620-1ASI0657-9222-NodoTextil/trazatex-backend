@@ -5,13 +5,14 @@ import { SessionService } from '../../core/session.service';
 import { StoreService } from '../../core/store.service';
 import { DENSITY } from '../../shared/density';
 import { SHARED, UiService } from '../../shared/ui';
+import { AccionesFallaComponent, CALIDAD_BLOQUEADA } from '../../shared/acciones-falla.component';
 import { DividirLoteDialog, ProductoFinalDialog } from './lote-dialogs';
 
 type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidencias';
 
 @Component({
   selector: 'app-lote-detalle',
-  imports: [...SHARED, ...DENSITY, DividirLoteDialog, ProductoFinalDialog],
+  imports: [...SHARED, ...DENSITY, DividirLoteDialog, ProductoFinalDialog, AccionesFallaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (lote(); as l) {
@@ -59,7 +60,7 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
             }
 </ng-template>
 
-        @if (d.bloqueado && d.tono !== 'hist') {
+        @if (d.bloqueado && d.tono !== 'hist' && !(bloqueadaPorCalidad(l) && !session.esDueno())) {
           <div
             class="notice"
             [class.notice--fail]="d.tono === 'fail'"
@@ -79,6 +80,10 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
               }
             </span>
           </div>
+        }
+
+        @if (bloqueadaPorCalidad(l) && !session.esDueno()) {
+          <app-acciones-falla [loteId]="l.id" />
         }
 
         @if (!propio && !session.esDueno()) {
@@ -134,7 +139,7 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
               [summary]="l.id + ' / ' + store.nombreEmpresa(l.empresaId)"
             >
               <dl class="dl">
-                <dt>Código</dt>
+                <dt>Código de lote</dt>
                 <dd class="id">{{ l.id }}</dd>
                 @if (l.nombre && store.esPropio(l)) {
                   <dt>Nombre</dt>
@@ -214,7 +219,7 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
             >
               @if (origen(); as o) {
                 <p class="small" style="margin-bottom:.6rem">
-                  {{ o.texto }} <a [routerLink]="o.link" class="id">{{ store.referencia(o.id) }}</a>
+                  {{ o.texto }} <a [routerLink]="o.link">ver</a> <span class="muted">(código {{ store.referencia(o.id) }})</span>
                 </p>
               }
               @if (relacionados().length) {
@@ -233,7 +238,8 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
                       "
                     >
                       <span class="label" [style.color]="r.rel === 'Padre' ? 'var(--brown-ink)' : 'var(--green-800)'">{{ r.rel }}</span>
-                      <b class="id">{{ r.id }}</b>
+                      <b>{{ store.etiquetaLote(r.id) }}</b>
+                      <span class="small muted">Código de lote: <span class="id">{{ r.id }}</span></span>
                       @if (rl) {
                         <span class="small">{{ rl.material }}</span>
                         <span class="small muted">{{ rl.fase }} / {{ rl.calidad }}</span>
@@ -253,13 +259,13 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
                 @if (store.procesoOrigen(l.id); as p) {
                   <li>
                     <span class="label">Generado por</span>
-                    <a class="id" [routerLink]="['/procesos', p.id]">{{ store.referencia(p.id) }}</a> {{ p.tipo }}
+                    <a [routerLink]="['/procesos', p.id]">{{ store.nombreProceso(p) }}</a> <span class="small muted">Código de transformación: <span class="id">{{ store.referencia(p.id) }}</span></span>
                   </li>
                 }
                 @for (p of store.procesosConsumidores(l.id); track p.id) {
                   <li>
                     <span class="label">Consumido en</span>
-                    <a class="id" [routerLink]="['/procesos', p.id]">{{ store.referencia(p.id) }}</a> {{ p.tipo }}
+                    <a [routerLink]="['/procesos', p.id]">{{ store.nombreProceso(p) }}</a> <span class="small muted">Código de transformación: <span class="id">{{ store.referencia(p.id) }}</span></span>
                   </li>
                 }
                 @if (!conteo('procesos')) {
@@ -278,8 +284,8 @@ type Tab = 'genealogia' | 'procesos' | 'controles' | 'transferencias' | 'evidenc
                   <li>
                     <span class="when">{{ t.inicio | fecha }}</span
                     ><br />
-                    <b class="id">{{ store.referencia(t.id) }}</b> {{ store.nombreEmpresa(t.origenId) }} /
-                    {{ store.nombreEmpresa(t.destinoId) }}
+                    <b>De {{ store.nombreEmpresa(t.origenId) }} a {{ store.nombreEmpresa(t.destinoId) }}</b>
+                    <span class="small muted">Código de transferencia: <span class="id">{{ store.referencia(t.id) }}</span></span>
                     <app-badge
                       [text]="t.estado"
                       [tone]="
@@ -457,6 +463,12 @@ export class LoteDetallePage {
     ...this.store.padres(this.id()).map((id) => ({ id, rel: 'Padre' })),
     ...this.store.hijos(this.id()).map((id) => ({ id, rel: 'Derivado' })),
   ]);
+  bloqueadaPorCalidad(l: { calidad: string; fase: string }) {
+    return CALIDAD_BLOQUEADA.includes(l.calidad) && l.fase !== 'Descartado';
+  }
+  private readonly nombresRelacionados = effect(() => {
+    if (!this.store.loading()) this.store.solicitarNombres(this.relacionados().map((r) => r.id));
+  });
   readonly origen = computed(() => {
     const id = this.id();
     const div = this.store.divisionOrigen(id);

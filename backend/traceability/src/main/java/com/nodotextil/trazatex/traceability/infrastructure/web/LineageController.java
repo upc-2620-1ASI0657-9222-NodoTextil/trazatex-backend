@@ -48,4 +48,10 @@ class LineageController {
     VisibleLineage lineage(@PathVariable UUID batchId, Actor actor) {
         return lineages.lineage(batchId, actor.companyId());
     }
+
+    @GetMapping("/batches/{batchId}/family")
+    @RequiresRole({Role.OPERATOR, Role.COMPANY_ADMIN})
+    VisibleLineage family(@PathVariable UUID batchId, Actor actor) {
+        return lineages.family(batchId, actor.companyId());
+    }
 }

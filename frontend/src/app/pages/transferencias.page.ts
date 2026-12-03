@@ -37,12 +37,12 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
       @if (lista().length) {
         <div class="rows">
           @for (t of pagina(); track t.id) {
-            <button type="button" class="row-card {{ t.estado === 'Aceptada' ? 'row-card--ok' : t.estado === 'Rechazada' ? 'row-card--fail' : 'row-card--warn' }}" [class.is-sel]="selId() === t.id" [attr.title]="store.refTransferencia(t.id)" (click)="selId.set(t.id)">
-              <span class="rc-id" [attr.title]="store.refTransferencia(t.id)">{{ store.referencia(t.id) }}</span>
+            <button type="button" class="row-card {{ t.estado === 'Aceptada' ? 'row-card--ok' : t.estado === 'Rechazada' ? 'row-card--fail' : 'row-card--warn' }}" [class.is-sel]="selId() === t.id" (click)="selId.set(t.id)">
+              <span class="rc-id">{{ sentido(t) }}</span>
               <app-icon class="rc-figure" name="transfer" [size]="42" />
               <span class="rc-state">{{ t.estado === 'Pendiente' && t.destinoId === session.empresaId() ? (session.esAdmin() ? 'Espera tu decisión' : 'Espera decisión') : t.estado }}</span>
-              <span class="rc-title">{{ corto(t.origenId) }} / {{ corto(t.destinoId) }}</span>
-              <span class="rc-meta">{{ t.lotesIds.map(store.nombreEnTransferencia.bind(store)).join(', ') }} / <span class="num">{{ t.inicio | fecha: false }}</span></span>
+              <span class="rc-title">{{ ruta(t) }}</span>
+              <span class="rc-meta">{{ resumenLotes(t) }} / <span class="num">{{ t.inicio | fecha: false }}</span></span>
             </button>
           }
         </div>
@@ -68,7 +68,8 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
     }
     @if (sel(); as t) {
       @let decideAqui = t.estado === 'Pendiente' && t.destinoId === session.empresaId();
-      <app-drawer [title]="corto(t.origenId) + ' / ' + corto(t.destinoId)" eyebrow="Transferencia" [sub]="t.estado" (closed)="selId.set(null)">
+      <app-drawer [title]="ruta(t)" eyebrow="Transferencia" [sub]="t.estado" (closed)="selId.set(null)">
+        <p class="small">Código de transferencia: <b class="id">{{ store.referencia(t.id) }}</b></p>
         <section class="d-section">
           <h3>Ruta</h3>
           <div class="route">
@@ -80,12 +81,19 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
         <section class="d-section">
           <h3>Lotes completos</h3>
           @if (!store.loadedTransferDetails().includes(t.id)) {<p class="small" role="status">Consultando los lotes…</p>}
-          <div class="chips">@for (l of t.lotesIds; track l) {@if (store.lote(l)?.empresaId === session.empresaId()) {
-  <a class="chip-id" [routerLink]="['/lotes', l]">{{ store.nombreEnTransferencia(l) }}</a>
-} @else {
-  <a class="chip-id" routerLink="/trazabilidad" [queryParams]="{ lote: l }">{{ store.nombreEnTransferencia(l) }}</a>
-}
-@if (store.transferSummaries()[l]; as summary) { <span>{{ summary.name }} / {{ summary.quantityKg | kg }} / {{ summary.materialType }}</span> }}</div>
+          <ul class="lotes-incluidos">
+            @for (l of t.lotesIds; track l) {
+              <li>
+                @if (store.lote(l)?.empresaId === session.empresaId()) {
+                  <a [routerLink]="['/lotes', l]">{{ store.nombreEnTransferencia(l) }}</a>
+                } @else {
+                  <a routerLink="/trazabilidad" [queryParams]="{ lote: l }">{{ store.nombreEnTransferencia(l) }}</a>
+                }
+                @if (store.loadedTransferDetails().includes(t.id)) {<span class="small muted">Código de lote: <span class="id">{{ store.codigoLote(l) }}</span></span>}
+                @if (store.transferSummaries()[l]; as summary) {<span class="small">{{ summary.quantityKg | kg }} / {{ summary.materialType }}</span>}
+              </li>
+            }
+          </ul>
         </section>
         <section class="d-section">
           <h3>Fechas</h3>
@@ -120,7 +128,7 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
                   <li [class.off]="d.bloqueado">
                     <label class="check" [attr.data-tip]="d.bloqueado ? d.motivo : ''">
                       <input type="checkbox" [disabled]="d.bloqueado" [checked]="sel2().includes(l.id)" (change)="toggle(l.id)" />
-                      <b class="id">{{ l.id }}</b> <span class="small">{{ l.material }}</span>
+                      <b>{{ store.etiquetaLote(l.id) }}</b> <span class="small">{{ l.material }}</span>
                       <span class="num muted" style="margin-left:auto">{{ l.cantidadKg | kg }}</span>
                       @if (d.bloqueado) {<app-icon name="lock" [size]="12" />}
                     </label>
@@ -146,7 +154,7 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
               <div class="review">
                 <span class="label">Revisión</span>
                 <dl class="dl">
-                  <dt>Lotes</dt><dd><div class="chips">@for (s of sel2(); track s) {<span class="chip-id">{{ s }}</span>}</div></dd>
+                  <dt>Lotes</dt><dd><div class="chips">@for (s of sel2(); track s) {<span class="chip-id">{{ store.etiquetaLote(s) }}</span>}</div></dd>
                   <dt>Destino</dt><dd>{{ store.nombreEmpresa(destino) }}</dd>
                   <dt>Estado inicial</dt><dd>Pendiente</dd>
                 </dl>
@@ -186,6 +194,9 @@ type Vista = 'todas' | 'entrantes' | 'salientes' | 'pendientes' | 'historial';
     }
   `,
   styles: `
+    .lotes-incluidos { list-style: none; margin: 0; padding: 0; }
+    .lotes-incluidos li { display: grid; gap: .1rem; padding: .45rem 0; border-bottom: 1px dashed var(--hair); }
+    .lotes-incluidos a { font-weight: 700; }
     .pick { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; border-top: 1px solid var(--hair-2); }
     .pick li { border-bottom: 1px dashed var(--hair); }
     .pick label { display: flex; gap: .55rem; align-items: center; padding: .55rem .25rem; width: 100%; }
@@ -209,6 +220,20 @@ export class TransferenciasPage {
       const transfer = this.sel();
       if (transfer) this.store.requestTransferDetail(transfer.id);
     });
+    // Las tarjetas nombran los lotes: se consulta el detalle solo de las que están a la vista.
+    effect(() => {
+      for (const t of this.pagina()) this.store.requestTransferDetail(t.id);
+    });
+  }
+  sentido(t: Transferencia) {
+    const mia = this.session.empresaId();
+    return t.destinoId === mia ? 'Entrante' : t.origenId === mia ? 'Saliente' : 'Transferencia';
+  }
+  ruta(t: Transferencia) { return 'De ' + this.corto(t.origenId) + ' a ' + this.corto(t.destinoId); }
+  resumenLotes(t: Transferencia) {
+    if (!this.store.loadedTransferDetails().includes(t.id) && t.lotesIds.some((l) => !this.store.nombreConocido(l)))
+      return t.lotesIds.length === 1 ? '1 lote' : t.lotesIds.length + ' lotes';
+    return t.lotesIds.map((l) => this.store.nombreEnTransferencia(l)).join(', ');
   }
   readonly pasos = ['Lotes', 'Destino', 'Confirmar'];
   readonly paso = signal(0);
@@ -251,7 +276,7 @@ export class TransferenciasPage {
       .misTransferencias()
       .filter(
         (x) =>
-          (!q || x.id.toLowerCase().includes(q) || this.store.nombreEmpresa(x.origenId).toLowerCase().includes(q) || this.store.nombreEmpresa(x.destinoId).toLowerCase().includes(q) || x.lotesIds.some((l) => l.toLowerCase().includes(q))) &&
+          (!q || x.id.toLowerCase().includes(q) || this.store.nombreEmpresa(x.origenId).toLowerCase().includes(q) || this.store.nombreEmpresa(x.destinoId).toLowerCase().includes(q) || x.lotesIds.some((l) => l.toLowerCase().includes(q) || this.store.codigoLote(l).toLowerCase().includes(q) || !!this.store.nombreConocido(l)?.toLowerCase().includes(q))) &&
           (!this.fEmpresa() || x.origenId === this.fEmpresa() || x.destinoId === this.fEmpresa()),
       )
       .sort((a, b) => b.inicio.localeCompare(a.inicio));

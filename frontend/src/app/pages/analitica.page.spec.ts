@@ -95,4 +95,28 @@ describe('Analítica: contrato con el servicio (I6)', () => {
     expect(text).toContain('solo las aceptadas que tu empresa envió');
     expect(text).not.toContain('aceptadas y rechazadas');
   });
+
+  it('punto 10: «Descargar reporte» está en las cuatro secciones e imprime con logo, empresa y fecha, en ese orden', async () => {
+    const page = fixture.componentInstance as unknown as { tab: { set(v: string): void }; descargar(): Promise<void> };
+    const boton = () => [...el().querySelectorAll('button')].find(b => b.textContent?.trim() === 'Descargar reporte');
+    for (const seccion of ['calidad', 'fallas', 'tiempos', 'perdidas']) {
+      page.tab.set(seccion);
+      await render();
+      expect(boton(), seccion).toBeDefined();
+    }
+    let alImprimir = '';
+    const print = vi.fn(() => { alImprimir = document.body.className; });
+    vi.stubGlobal('print', print);
+    window.print = print;
+    await page.descargar();
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(alImprimir).toContain('printing-report');
+    const cabecera = [...el().querySelector('.report-head')!.children];
+    expect(cabecera.map(c => c.tagName)).toEqual(['IMG', 'STRONG', 'SPAN']);
+    expect(cabecera[0].getAttribute('src')).toBe('/brand/wordmark-verde-480.webp');
+    expect(cabecera[2].textContent).toContain(String(new Date().getFullYear()));
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.body.classList.contains('printing-report')).toBe(false);
+    vi.unstubAllGlobals();
+  });
 });

@@ -67,7 +67,15 @@ export class ApiService {
     catchError(error => throwError(() => error instanceof TimeoutError
       ? new HttpErrorResponse({ status: 0, statusText: 'Tiempo de espera agotado' }) : error)),
   );
+  private readonly enviadas: number[] = [];
+  /** Peticiones enviadas en el último minuto: el gateway admite 120 por usuario. */
+  recientes(ventanaMs = 60_000): number {
+    const desde = Date.now() - ventanaMs;
+    while (this.enviadas.length && this.enviadas[0] < desde) this.enviadas.shift();
+    return this.enviadas.length;
+  }
   async download(path: string, filename: string): Promise<void> {
+    this.enviadas.push(Date.now());
     let blob: Blob;
     try {
       const response = await firstValueFrom(this.http.get(environment.apiUrl + path, { responseType: 'blob', observe: 'response' }).pipe(this.deadline(timeoutFor('GET', path).ms)));
@@ -95,6 +103,7 @@ export class ApiService {
     const { ms } = timeoutFor(method, path, body);
     for (let attempt = 0; ; attempt++) {
       try {
+        this.enviadas.push(Date.now());
         const headers: Record<string, string> = requestId ? { 'Idempotency-Key': requestId } : {};
         const call: Observable<T> = onProgress && body instanceof FormData
           ? this.http.request<T>(method, environment.apiUrl + path, { body, headers, observe: 'events', reportProgress: true }).pipe(

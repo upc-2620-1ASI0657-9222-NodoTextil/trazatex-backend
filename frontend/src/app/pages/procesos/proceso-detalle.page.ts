@@ -27,6 +27,7 @@ import { FinalizarProcesoDialog } from './proceso-dialogs';
                   @if (store.lote(e.loteId); as l) {
                   <div class="mini mini--hist">
                     <div class="mini-top"><app-lot-link [id]="e.loteId" /><b class="num">@if (store.puedeVer('cantidad', p.empresaId)) {{{ e.cantidadKg | kg }}} @else {<app-priv />}</b></div>
+                    <span class="small muted">Código de lote: <span class="id">{{ e.loteId }}</span></span>
                     <span class="small"><b>{{ l.material }}</b></span>
                     <span class="small muted">@if (store.puedeVer('composicion', l.empresaId)) { @for (c of l.composicion; track c.nombre) { {{ c.porcentaje }} % {{ c.nombre }}&nbsp; } } @else {<app-priv />}</span>
                   </div>
@@ -42,6 +43,7 @@ import { FinalizarProcesoDialog } from './proceso-dialogs';
                     @if (store.lote(s); as l) {
                     <div class="mini mini--ok">
                       <div class="mini-top"><app-lot-link [id]="s" /><b class="num">@if (store.puedeVer('cantidad', l.empresaId)) {{{ l.cantidadKg | kg }}} @else {<app-priv />}</b></div>
+                      <span class="small muted">Código de lote: <span class="id">{{ s }}</span></span>
                       <span class="small"><b>{{ l.material }}</b></span>
                       <span class="small muted">@if (store.puedeVer('composicion', l.empresaId)) { @for (c of l.composicion; track c.nombre) { {{ c.porcentaje }} % {{ c.nombre }}&nbsp; } } @else {<app-priv />}</span>
                       <app-lot-status [lote]="l" [showAvail]="false" />
@@ -101,13 +103,13 @@ import { FinalizarProcesoDialog } from './proceso-dialogs';
           <div class="folds">
             <app-fold title="Maquinaria y contexto" [summary]="store.puedeVer('maquinaria', p.empresaId) ? (store.nombreMaquinaria(p) ?? '') : 'Privado'" [open]="true">
               <dl class="dl">
-                <dt>Identificador</dt><dd class="id">{{ store.referencia(p.id) }}</dd>
+                <dt>Código de transformación</dt><dd class="id">{{ store.referencia(p.id) }}</dd>
                 <dt>Empresa responsable</dt><dd>{{ store.nombreEmpresa(p.empresaId) }}</dd>
                 <dt>Operario responsable</dt>
                 <dd>@if (propio) {{{ store.nombreResponsable(p.operarioId) }}} @else {<app-priv [always]="true" />}</dd>
                 <dt>Tipo</dt><dd>{{ p.tipo }}</dd>
                 <dt>Maquinaria</dt>
-                <dd>@if (store.puedeVer('maquinaria', p.empresaId)) {<span class="id">{{ p.maquinariaId }}</span> {{ store.nombreMaquinaria(p) }}} @else {<app-priv />}</dd>
+                <dd>@if (store.puedeVer('maquinaria', p.empresaId)) {{{ store.nombreMaquinaria(p) }} <span class="small muted">Código de máquina: <span class="id">{{ p.maquinariaId }}</span></span>} @else {<app-priv />}</dd>
                 <dt>Inicio</dt><dd class="num">{{ p.inicio | fecha }}</dd>
                 <dt>Fin</dt><dd class="num">{{ p.fin | fecha }}</dd>
                 <dt>Duración</dt><dd class="num">{{ store.duracionH(p.inicio, p.fin) | horas }}</dd>
