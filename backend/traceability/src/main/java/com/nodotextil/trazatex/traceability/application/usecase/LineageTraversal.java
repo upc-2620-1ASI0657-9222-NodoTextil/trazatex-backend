@@ -70,6 +70,49 @@ final class LineageTraversal {
         return new Walk(List.copyOf(batches.values()), List.copyOf(transformations.values()), edges, complete, truncated, incompleteNodes);
     }
 
+    /**
+     * Recorre hacia adelante desde varios lotes a la vez. Cada origen trae su nivel y los demás lo heredan
+     * sumando uno por paso. Los orígenes no se repiten en el resultado, pero sí las relaciones que llegan a ellos.
+     */
+    Walk walkForward(Map<UUID, Integer> sources) {
+        Map<UUID, LeveledBatch> batches = new LinkedHashMap<>();
+        Map<UUID, LeveledTransformation> transformations = new LinkedHashMap<>();
+        Set<GraphEdge> edges = new LinkedHashSet<>();
+        Map<UUID, Integer> levels = new java.util.HashMap<>(sources);
+        boolean complete = true;
+        boolean truncated = false;
+        Set<UUID> incompleteNodes = new java.util.TreeSet<>();
+        List<UUID> frontier = List.copyOf(sources.keySet());
+        for (int step = 1; step <= MAX_LEVELS && !frontier.isEmpty(); step++) {
+            List<UUID> next = new ArrayList<>();
+            for (Link link : links(frontier, false)) {
+                if (!usable(link)) {
+                    complete = false;
+                    collectIncomplete(link, incompleteNodes);
+                    continue;
+                }
+                int level = levels.get(link.frontierBatchId()) + 1;
+                record(link, false, level, transformations, edges);
+                UUID node = link.neighbor().batchId();
+                if (levels.putIfAbsent(node, level) == null) {
+                    batches.put(node, new LeveledBatch(link.neighbor(), level));
+                    next.add(node);
+                }
+            }
+            frontier = next;
+        }
+        if (!frontier.isEmpty()) {
+            for (Link link : links(frontier, false)) {
+                if (usable(link) && levels.containsKey(link.neighbor().batchId())) {
+                    record(link, false, levels.get(link.frontierBatchId()) + 1, transformations, edges);
+                } else {
+                    truncated = true;
+                }
+            }
+        }
+        return new Walk(List.copyOf(batches.values()), List.copyOf(transformations.values()), edges, complete, truncated, incompleteNodes);
+    }
+
     private List<Link> links(List<UUID> frontier, boolean ancestors) {
         return ancestors ? port.parentsOf(frontier) : port.childrenOf(frontier);
     }

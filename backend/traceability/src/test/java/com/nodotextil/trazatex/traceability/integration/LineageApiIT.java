@@ -101,10 +101,14 @@ class LineageApiIT extends IntegrationTestBase {
         return "/api/traceability/batches/" + id(name) + "/lineage";
     }
 
+    private static String family(String name) {
+        return "/api/traceability/batches/" + id(name) + "/family";
+    }
+
     private static final String NO_STORE = "no-store";
 
     static Stream<String> everyRoute() {
-        return Stream.of("/api/traceability/lineages?qrCode=QR-P1", ancestors("P1"), descendants("P1"), lineage("P1"));
+        return Stream.of("/api/traceability/lineages?qrCode=QR-P1", ancestors("P1"), descendants("P1"), lineage("P1"), family("P1"));
     }
 
     @ParameterizedTest
@@ -415,7 +419,7 @@ class LineageApiIT extends IntegrationTestBase {
     void everyResponseIsNotCacheableWhateverTheOutcome(String method) throws Exception {
         graph.batch("P1", A);
         HttpMethod http = HttpMethod.valueOf(method);
-        List<String> urls = List.of("/api/traceability/lineages?qrCode=QR-P1", ancestors("P1"), descendants("P1"), lineage("P1"),
+        List<String> urls = List.of("/api/traceability/lineages?qrCode=QR-P1", ancestors("P1"), descendants("P1"), lineage("P1"), family("P1"),
                 "/api/traceability/batches/" + UUID.randomUUID() + "/lineage",
                 "/api/traceability/batches/no-es-uuid/lineage",
                 "/api/traceability/lineages",
