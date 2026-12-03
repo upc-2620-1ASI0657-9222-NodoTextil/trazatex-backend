@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
 import { StoreService } from '../../core/store.service';
 import { GLayout, bloques, layout } from './genealogy';
-import { TrazabilidadPage } from './trazabilidad.page';
+import { TrazabilidadPage, etapa } from './trazabilidad.page';
 function example(complete: boolean): StoreService {
   const batches = (complete ? ['A', 'B', 'C'] : ['A']).map(id => ({ id, empresaId: id === 'C' ? 'Tejeduría' : 'Hilandería', fechaRegistro: '2026-10-24', cantidadKg: 50 }));
   const process = { id: 'P', empresaId: 'Hilandería', entradas: [{ loteId: 'A' }, { loteId: 'B' }], salidasIds: ['C'] };
@@ -281,5 +281,12 @@ describe('Punto 6: refresco suave de la genealogía', () => {
     await page.actualizar();
     expect(calls.filter(c => /\/(lineage|family)$/.test(c)).length).toBeLessThanOrEqual(3);
     expect(calls).toContain('/batches');
+  });
+});
+
+describe('Punto 5: etapa de un material escrito libremente', () => {
+  it('reconoce las etapas sin depender de mayúsculas y no llama prenda a lo desconocido', () => {
+    expect(['Fibra de alpaca', 'hilo peinado', 'Tela jersey', 'Tejido plano', 'Prenda final', 'Algodón orgánico', 'Hilaza'].map(material => etapa({ material })))
+      .toEqual(['Fibra', 'Hilo', 'Tela', 'Tela', 'Prenda', 'Otro', 'Otro']);
   });
 });

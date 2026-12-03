@@ -11,9 +11,11 @@ import { GNode, bloques, layout, relacionados } from './genealogy';
 
 export const REFRESCO_MS = 12_000;
 
-type Etapa = 'Fibra' | 'Hilo' | 'Tela' | 'Prenda';
-const etapa = (l: Lote): Etapa =>
-  l.material.startsWith('Fibra') ? 'Fibra' : l.material.startsWith('Hilo') ? 'Hilo' : (/^(Tela|Tejido)\b/i.test(l.material)) ? 'Tela' : 'Prenda';
+type Etapa = 'Fibra' | 'Hilo' | 'Tela' | 'Prenda' | 'Otro';
+// El material es texto libre: lo que no empieza por una etapa conocida no se da por prenda.
+export const etapa = (l: Pick<Lote, 'material'>): Etapa =>
+  /^\s*fibra\b/i.test(l.material) ? 'Fibra' : /^\s*hilo\b/i.test(l.material) ? 'Hilo'
+    : /^\s*(tela|tejido)\b/i.test(l.material) ? 'Tela' : /^\s*prenda\b/i.test(l.material) ? 'Prenda' : 'Otro';
 
 @Component({
   selector: 'app-trazabilidad',
@@ -31,7 +33,7 @@ export class TrazabilidadPage {
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
 
   readonly lote = input<string>();
-  readonly etapas: Etapa[] = ['Fibra', 'Hilo', 'Tela', 'Prenda'];
+  readonly etapas: Etapa[] = ['Fibra', 'Hilo', 'Tela', 'Prenda', 'Otro'];
   readonly etapasVisibles = signal<Etapa[]>([...this.etapas]);
   readonly calidades = ESTADOS_CALIDAD;
   readonly fases = FASES;
