@@ -108,6 +108,10 @@
     @if (query()) { <button type="button" class="btn btn--ghost" aria-label="Limpiar búsqueda" (click)="query.set('')"><app-icon name="x" [size]="16" /></button> }
     </div>
     <button class="btn btn--primary" type="submit">Trazar</button>
+    @if (!session.esDueno()) {
+      <button class="btn btn--ghost trace-refresh" type="button" (click)="actualizar(true)" [disabled]="store.actualizando() || cargando()"
+        [attr.aria-busy]="store.actualizando()">Actualizar</button>
+    }
 
   </form>
       @if (visibles().length && !cargando()) {

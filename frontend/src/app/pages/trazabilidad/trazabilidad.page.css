@@ -523,3 +523,5 @@
 .node.lot :is(.mat, .meta) { color: #3d3023; opacity: 1; }
 .node:focus-visible { outline-color: #0c2719; }
 .node.is-sel { outline-color: #5b4129; }
+.trace-search:has(.trace-refresh) { grid-template-columns: minmax(0, 1fr) 7rem 7rem; }
+@media (max-width: 640px) { .trace-search:has(.trace-refresh) { grid-template-columns: minmax(0, 1fr) 5.5rem 5.9rem; } }

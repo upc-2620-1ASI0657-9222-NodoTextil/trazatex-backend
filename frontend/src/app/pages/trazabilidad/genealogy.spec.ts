@@ -158,3 +158,128 @@ describe('Genealogía mientras se cargan las relaciones', () => {
     expect(el.textContent).toContain('No se pudo cargar parte de la genealogía');
   });
 });
+
+describe('Punto 6: refresco suave de la genealogía', () => {
+  const calls: string[] = [];
+  let lotes: ReturnType<typeof lote>[];
+  let linajes: Record<string, () => unknown>;
+  let recientes = 0;
+  const ajeno = (calidad: string) => ({ ...nodoLinaje('AJENO', 'AVAILABLE', 2, 1), companyId: 'otra', businessName: 'Tejeduría',
+    access: 'SHARED', qualityStatus: calidad });
+  const familia = (calidad: string, extra: unknown[] = [], aristas: unknown[] = []) => linaje(
+    [nodoLinaje('PADRE', 'SPLIT', 1, 0), ajeno(calidad), { ...ajeno('NOT_REVIEWED'), ...{ id: 'OTRO', traceabilityId: 'TT-OTRO' } }, ...extra],
+    [{ type: 'SPLIT_INTO', from: 'PADRE', to: 'AJENO' }, { type: 'SPLIT_INTO', from: 'PADRE', to: 'OTRO' }, ...aristas]);
+
+  beforeEach(() => {
+    HTMLElement.prototype.scrollTo ??= () => {};
+    calls.length = 0;
+    recientes = 0;
+    lotes = [lote('SUELTO', 'AVAILABLE', 3), lote('PADRE', 'SPLIT', 1)];
+    linajes = { SUELTO: () => linaje([nodoLinaje('SUELTO', 'AVAILABLE', 3, 0)]), PADRE: () => familia('NOT_REVIEWED') };
+    sessionStorage.setItem('trazatex.auth', JSON.stringify({ token: 't', expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      user: { id: 'u', companyId: EMPRESA, email: 'o@example.test', firstName: 'A', lastName: 'B', position: 'P', role: 'OPERATOR', status: 'ACTIVE' } }));
+    const api = {
+      recientes: () => recientes,
+      all: async (path: string) => { calls.push(path); return path === '/batches' ? lotes : []; },
+      request: async (_method: string, path: string) => {
+        calls.push(path);
+        const id = /batches\/(\w+)\/lineage/.exec(path)?.[1];
+        if (id && linajes[id]) return linajes[id]();
+        if (path === '/machines') return [];
+        throw new Error('sin respuesta de prueba: ' + path);
+      },
+    };
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ApiService, useValue: api }] });
+  });
+  afterEach(() => sessionStorage.clear());
+
+  async function abrir() {
+    const fixture = TestBed.createComponent(TrazabilidadPage);
+    const el = fixture.nativeElement as HTMLElement;
+    const ver = async (check: () => void) => vi.waitFor(() => { fixture.detectChanges(); check(); });
+    const page = fixture.componentInstance;
+    await ver(() => expect(el.querySelectorAll('.block-select option')).toHaveLength(2));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    const contador = () => el.querySelector('.block-count')!.textContent!.replace(/\s/g, '');
+    return { page, el, ver, contador, store: TestBed.inject(StoreService), fixture };
+  }
+
+  it('mientras consulta no vacía la pantalla ni cambia el contador; al terminar actualiza el bloque en su sitio', async () => {
+    const { page, el, ver, contador, store, fixture } = await abrir();
+    page.ir('TT-PADRE');
+    fixture.detectChanges();
+    const antes = contador();
+    const bloqueAntes = page.bloque()!.lotes.length;
+    expect(store.lote('TT-AJENO')!.calidad).toBe('No revisado');
+
+    let responder!: (value: unknown) => void;
+    const pendiente = new Promise((resolve) => (responder = resolve));
+    linajes['PADRE'] = () => pendiente;
+    const refresco = page.actualizar();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    fixture.detectChanges();
+    expect(el.querySelector('.tree-loading')).toBeNull();
+    expect(contador()).toBe(antes);
+    expect((el.querySelector('.trace-refresh') as HTMLButtonElement).disabled).toBe(true);
+
+    responder(familia('POTENTIAL_DERIVED_FAILURE'));
+    await refresco;
+    await ver(() => expect(el.querySelector('[data-node="TT-AJENO"].is-derived')).not.toBeNull());
+    expect(contador()).toBe(antes);
+    expect(page.bloque()!.lotes).toHaveLength(bloqueAntes);
+    expect(page.selected()).toBe('TT-PADRE');
+  });
+
+  it('un hijo nuevo entra ya unido a su bloque, sin pasar por un bloque suelto', async () => {
+    const { page, contador, store, fixture } = await abrir();
+    page.ir('TT-PADRE');
+    fixture.detectChanges();
+    const antes = contador();
+    lotes = [...lotes, lote('NUEVO', 'AVAILABLE', 4)];
+    linajes['PADRE'] = () => familia('NOT_REVIEWED', [nodoLinaje('NUEVO', 'AVAILABLE', 4, 1)], [{ type: 'SPLIT_INTO', from: 'PADRE', to: 'NUEVO' }]);
+    linajes['NUEVO'] = () => linajes['PADRE']();
+    await page.actualizar();
+    fixture.detectChanges();
+    expect(page.visibles()).toHaveLength(2);
+    expect(contador()).toBe(antes);
+    expect(page.bloque()!.lotes).toContain('TT-NUEVO');
+    expect(store.genealogiaPendiente()).toBe(false);
+  });
+
+  it('conserva el bloque aunque aparezca un origen nuevo que cambie su identificador', async () => {
+    const { page, fixture } = await abrir();
+    page.ir('TT-PADRE');
+    fixture.detectChanges();
+    const antes = page.bloque()!.id;
+    const abuelo = { ...nodoLinaje('ABUELO', 'SPLIT', 1, -1), companyId: 'otra', access: 'SHARED' };
+    linajes['PADRE'] = () => familia('NOT_REVIEWED', [abuelo], [{ type: 'SPLIT_INTO', from: 'ABUELO', to: 'PADRE' }]);
+    page.selected.set(null);
+    await page.actualizar();
+    fixture.detectChanges();
+    expect(page.bloque()!.id).not.toBe(antes);
+    expect(page.bloque()!.lotes).toContain('TT-PADRE');
+  });
+
+  it('el automático se detiene antes del límite y «Actualizar» conserva margen; ninguno llega a 120', async () => {
+    const { page, store } = await abrir();
+    calls.length = 0;
+    recientes = 75;
+    expect(await store.refrescarGenealogia(page.bloque()!.lotes)).toBe(false);
+    expect(calls).toEqual([]);
+    await page.actualizar(true);
+    expect(calls).toContain('/batches');
+    calls.length = 0;
+    recientes = 100;
+    await page.actualizar(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('un refresco gasta como mucho tres consultas de linaje', async () => {
+    const { page } = await abrir();
+    calls.length = 0;
+    await page.actualizar();
+    expect(calls.filter(c => c.includes('/lineage')).length).toBeLessThanOrEqual(3);
+    expect(calls).toContain('/batches');
+  });
+});

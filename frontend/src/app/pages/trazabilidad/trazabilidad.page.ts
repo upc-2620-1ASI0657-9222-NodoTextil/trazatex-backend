@@ -1,13 +1,15 @@
 import { errorMessage } from '../../core/api.service';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ESTADOS_CALIDAD, FASES, Lote } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { StoreService } from '../../core/store.service';
+import { PRESUPUESTO_AUTOMATICO, PRESUPUESTO_MANUAL, StoreService } from '../../core/store.service';
 import { SHARED, UiService } from '../../shared/ui';
 import { SugeridoComponent } from '../../shared/sugerido.component';
 import { GNode, bloques, layout, relacionados } from './genealogy';
+
+export const REFRESCO_MS = 12_000;
 
 type Etapa = 'Fibra' | 'Hilo' | 'Tela' | 'Prenda';
 const etapa = (l: Lote): Etapa =>
@@ -17,6 +19,7 @@ const etapa = (l: Lote): Etapa =>
   selector: 'app-trazabilidad',
   imports: [...SHARED, FormsModule, SugeridoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:visibilitychange)': 'alCambiarVisibilidad()' },
   templateUrl: './trazabilidad.page.html',
   styleUrl: './trazabilidad.page.css',
 })
@@ -58,8 +61,10 @@ export class TrazabilidadPage {
   // Mientras falten relaciones, los bloques serían parciales y se fusionarían a la vista del usuario.
   readonly cargando = computed(() => !this.session.esDueno() && (this.store.loading() || this.store.genealogiaPendiente()));
   private readonly porTrazar = signal<{ id: string; aviso: boolean } | null>(null);
-  // El identificador de un bloque cambia si aparece un origen nuevo: en ese caso se sigue al lote seleccionado.
+  // El identificador de un bloque cambia si aparece un origen nuevo: en ese caso se sigue a un lote del mismo bloque.
+  private readonly ancla = signal<string | null>(null);
   readonly bloque = computed(() => this.visibles().find((b) => b.id === this.bloqueId())
+    ?? this.visibles().find((b) => b.lotes.includes(this.ancla() ?? ''))
     ?? this.visibles().find((b) => b.lotes.includes(this.selected() ?? ''))
     ?? this.visibles()[0]);
   readonly L = computed(() => this.bloque() ? layout(this.store, this.bloque()!.lotes, true) : null);
@@ -88,6 +93,10 @@ export class TrazabilidadPage {
 
   constructor() {
     this.store.reintentarLinajesFallidos();
+    const reloj = setInterval(() => void this.actualizar(), REFRESCO_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
+    // Al volver a esta pantalla no se espera al siguiente ciclo.
+    queueMicrotask(() => { if (this.store.actualizadoEn() && !this.store.loading()) this.alCambiarVisibilidad(); });
     effect(() => {
       if (!this.store.loading() && this.store.genealogiaPendiente())
         queueMicrotask(() => void this.store.completarGenealogia());
@@ -104,7 +113,7 @@ export class TrazabilidadPage {
       const blocks = this.visibles();
       if (!this.cargando() && !this.lote() && !this.porTrazar() && !this.bloqueId() && blocks.length) {
         const id = [...blocks].sort((a, b) => b.lotes.length - a.lotes.length)[0].id;
-        this.bloqueId.set(id);
+        this.fijar(id);
         queueMicrotask(() => void this.setBloque(id));
       }
     });
@@ -114,6 +123,22 @@ export class TrazabilidadPage {
         try { await this.store.searchLineages(id); this.ir(id, false); } catch (error) { this.ui.toast(errorMessage(error), true); }
       });
     });
+  }
+
+  private fijar(id: string) {
+    this.bloqueId.set(id);
+    const bloque = this.visibles().find((b) => b.id === id);
+    this.ancla.set(bloque?.raices[0] ?? bloque?.lotes[0] ?? null);
+  }
+  /** Refresco suave: actualiza el bloque en su sitio, sin indicador de carga. */
+  async actualizar(manual = false) {
+    if (this.session.esDueno() || this.cargando()) return;
+    if (!manual && document.hidden) return;
+    const hecho = await this.store.refrescarGenealogia(this.bloque()?.lotes ?? [], this.selected(), manual ? PRESUPUESTO_MANUAL : PRESUPUESTO_AUTOMATICO);
+    if (manual && !hecho) this.ui.toast('No se pudo actualizar ahora. Espera unos segundos y vuelve a intentarlo.', true);
+  }
+  alCambiarVisibilidad() {
+    if (!document.hidden && Date.now() - this.store.actualizadoEn() >= REFRESCO_MS) void this.actualizar();
   }
 
   limpiarFiltros() {
@@ -135,7 +160,7 @@ export class TrazabilidadPage {
     const block = this.visibles().find(b => b.id === id);
     const root = block?.lotes.filter(code => this.store.lote(code)?.empresaId === this.session.empresaId()).sort((a, b) => this.store.ancestros(a).size - this.store.ancestros(b).size || this.store.hijos(b).length - this.store.hijos(a).length)[0];
     if (root) { try { await this.store.loadLineage(root); id = this.visibles().find(b => b.lotes.includes(root))?.id ?? id; } catch (error) { this.ui.toast(errorMessage(error), true); } }
-    this.bloqueId.set(id);
+    this.fijar(id);
     this.selected.set(null);
     this.dir.set('ambos');
     this.empresaFiltro.set('');
@@ -160,7 +185,8 @@ export class TrazabilidadPage {
       if (aviso) this.ui.toast('El lote no pertenece a una genealogía visible.', true);
       return;
     }
-    this.bloqueId.set(b.id);
+    this.fijar(b.id);
+    this.ancla.set(id);
     this.selected.set(id);
     this.dir.set('ambos');
     this.query.set(id);

@@ -52,6 +52,17 @@ export interface NotificationQuery { unread: boolean; type: string; page: number
 
 export type Resultado = { ok: true; id?: string } | { ok: false; error: string };
 
+// El gateway admite 120 consultas por minuto y usuario. El refresco automático deja de pedir antes
+// que el manual, y los dos dejan margen para lo que la persona esté haciendo.
+export const PRESUPUESTO_AUTOMATICO = 75;
+export const PRESUPUESTO_MANUAL = 100;
+export const LINAJES_POR_CICLO = 3;
+/** Sustituye en su sitio los elementos que ya estaban y añade al final los nuevos. */
+function conservandoOrden<T extends { id: string }>(lista: T[], nuevos: T[]): T[] {
+  const porId = new Map(nuevos.map((n) => [n.id, n]));
+  const antiguos = new Set(lista.map((x) => x.id));
+  return [...lista.map((x) => porId.get(x.id) ?? x), ...nuevos.filter((n) => !antiguos.has(n.id))];
+}
 @Injectable({ providedIn: 'root' })
 export class StoreService {
   private readonly session = inject(SessionService);
@@ -356,6 +367,13 @@ export class StoreService {
   readonly companyNames = signal<Record<string, string>>({});
   readonly visibleFields = signal<Record<string, CampoConfigurable[]>>({});
   readonly lineageStatus = signal('');
+  // Refresco suave de la genealogía: no usa «loading» para no vaciar la pantalla.
+  readonly actualizando = signal(false);
+  readonly actualizadoEn = signal(0);
+  private cambios = 0;
+  private turnoLinaje = 0;
+  // Lotes cuyo linaje hay que leer antes de mostrar su cambio, con los intentos fallidos de cada uno.
+  private readonly porRevisar = new Map<string, number>();
   readonly transferSummaries = signal<
     Record<string, { name: string; quantityKg: number; materialType: string }>
   >({});
@@ -429,6 +447,9 @@ export class StoreService {
     this.pendingTransferDetails.clear();
     this.loadedTransferDetails.set([]);
     this.selectedLineageCode = undefined;
+    this.porRevisar.clear();
+    this.actualizadoEn.set(0);
+    this.cambios++;
     this.batchIds.clear();
     this.batchCodes.clear();
     this.machineIds.clear();
@@ -535,6 +556,7 @@ export class StoreService {
   }
   async refresh(): Promise<void> {
     const token = this.session.token();
+    this.cambios++;
     this.loading.set(true);
     this.error.set('');
     try {
@@ -619,7 +641,10 @@ export class StoreService {
           );
         }
       }
-      if (token === this.session.token()) await this.loadEvidence();
+      if (token === this.session.token()) {
+        this.actualizadoEn.set(Date.now());
+        await this.loadEvidence();
+      }
     } catch (error) {
       if (token === this.session.token()) this.error.set(errorMessage(error));
     } finally {
@@ -675,6 +700,7 @@ export class StoreService {
     id?: (result: T) => string,
   ): Promise<Resultado> {
     if (this.saving()) return { ok: false, error: 'Hay una operación en curso.' };
+    this.cambios++;
     this.saving.set(true);
     let fingerprint: string | undefined;
     try {
@@ -1136,6 +1162,11 @@ export class StoreService {
   async loadLineage(code: string) {
     this.selectedLineageCode = code;
     const token = this.session.token();
+    const result = await this.consultarLinaje(code);
+    if (token !== this.session.token()) return;
+    return this.aplicarLinaje(code, result);
+  }
+  private async consultarLinaje(code: string): Promise<A.ApiLineage> {
     const read = async (attempt = 0): Promise<A.ApiLineage> => {
       try {
         const graph = await this.api.request<A.ApiLineage>('GET', '/traceability/batches/' + this.batchId(code) + '/lineage');
@@ -1157,15 +1188,17 @@ export class StoreService {
         throw error;
       }
     };
-    const result = await read();
-    if (token !== this.session.token()) return;
-    this.lineageStatus.set(
-      !result.complete
-        ? 'Genealogía en actualización.'
-        : result.truncated
-          ? 'Se muestran hasta 10 niveles de genealogía.'
-          : '',
-    );
+    return read();
+  }
+  private aplicarLinaje(code: string, result: A.ApiLineage, silencioso = false) {
+    if (!silencioso)
+      this.lineageStatus.set(
+        !result.complete
+          ? 'Genealogía en actualización.'
+          : result.truncated
+            ? 'Se muestran hasta 10 niveles de genealogía.'
+            : '',
+      );
     const batches = result.nodes.filter((n): n is A.VisibleBatch => n.kind === 'BATCH');
     const names = { ...this.companyNames() };
     for (const n of result.nodes) names[n.companyId] = n.businessName;
@@ -1214,8 +1247,7 @@ export class StoreService {
           cantidadKg: this.lote(this.batchCode(e.from))?.cantidadKg as number,
         }));
       const outputs = result.edges.filter((e) => e.from === n.id).map((e) => this.batchCode(e.to));
-      this.procesos.update((list) => [
-        ...list.filter((process) => process.id !== n.id),
+      this.procesos.update((list) => conservandoOrden(list, [
         {
           id: n.id,
           empresaId: n.companyId,
@@ -1232,7 +1264,7 @@ export class StoreService {
           motivoDesperdicio: n.wasteReason,
           evidencias: existingProcess?.evidencias ?? [],
         },
-      ]);
+      ]));
     }
     for (const edge of result.edges) {
       if (edge.type !== 'SPLIT_INTO') continue;
@@ -1266,6 +1298,90 @@ export class StoreService {
     const descendientes = completo ? batches.filter(b => (b.level ?? 0) > 0).map(b => b.traceabilityId) : [];
     this.lotesConLinaje.update(previous => new Set([...previous, code, ...descendientes]));
     return batches.map(batch => batch.traceabilityId);
+  }
+  /**
+   * Vuelve a leer lo que se ve en la genealogía sin vaciar la pantalla: primero consulta todo y
+   * después lo aplica de una vez, para que los bloques y el contador no cambien a medias.
+   * `bloque` son los lotes del bloque visible. Devuelve false si no se actualizó.
+   */
+  async refrescarGenealogia(bloque: string[], seleccionado?: string | null, tope = PRESUPUESTO_AUTOMATICO): Promise<boolean> {
+    const token = this.session.token();
+    if (!token || this.session.esDueno() || this.actualizando() || this.loading() || this.saving()) return false;
+    if ((this.api.recientes?.() ?? 0) >= tope) return false;
+    const cambios = this.cambios;
+    const vigente = () => token === this.session.token() && cambios === this.cambios;
+    this.actualizando.set(true);
+    try {
+      const [summaries, processes, transfers, calidad] = await Promise.all([
+        this.api.all<A.ApiBatchSummary>('/batches'),
+        this.api.all<A.ApiTransformation>('/transformations'),
+        this.api.all<A.ApiTransfer>('/transfers'),
+        this.session.esAdmin() ? this.consultarCalidad() : Promise.resolve(null),
+      ]);
+      if (!vigente()) return false;
+      const propios = new Set(summaries.map((s) => s.traceabilityId));
+      const conocidos = new Set(this.lotes().map((l) => l.id));
+      // Lotes nuevos y lotes que dejaron la empresa: su linaje se lee con prioridad.
+      const encolar = (code: string) => { if (!this.porRevisar.has(code)) this.porRevisar.set(code, 0); };
+      for (const s of summaries) {
+        this.batchIds.set(s.traceabilityId, s.id);
+        this.batchCodes.set(s.id, s.traceabilityId);
+        if (!conocidos.has(s.traceabilityId) || !this.esPropio(this.lote(s.traceabilityId))) encolar(s.traceabilityId);
+      }
+      for (const l of this.lotes()) if (this.esPropio(l) && !propios.has(l.id)) encolar(l.id);
+
+      // Primero las raíces propias del bloque: su linaje ya trae a sus descendientes.
+      const esMio = (id: string) => propios.has(id);
+      const raices = bloque.filter((id) => esMio(id) && !this.padres(id).some(esMio));
+      const base = [...new Set([...(seleccionado && bloque.includes(seleccionado) ? [seleccionado] : []), ...(raices.length ? raices : bloque.slice(0, 1))])];
+      const turno = base.length ? this.turnoLinaje++ % base.length : 0;
+      const candidatos = [...base.slice(turno), ...base.slice(0, turno)].slice(0, this.porRevisar.size ? 1 : LINAJES_POR_CICLO);
+      const linajes: [string, A.ApiLineage][] = [];
+      const cubiertos = new Set<string>();
+      for (const code of [...candidatos, ...this.porRevisar.keys()]) {
+        if (linajes.length >= LINAJES_POR_CICLO) break;
+        if (cubiertos.has(code)) continue;
+        try {
+          const linaje = await this.consultarLinaje(code);
+          linajes.push([code, linaje]);
+          cubiertos.add(code);
+          for (const n of linaje.nodes) if (n.kind === 'BATCH') cubiertos.add(n.traceabilityId);
+        } catch (error) {
+          if (error instanceof HttpErrorResponse && error.status === 429) break;
+          const intentos = this.porRevisar.get(code);
+          if (intentos !== undefined) this.porRevisar.set(code, intentos + 1);
+        }
+      }
+      if (!vigente()) return false;
+      // Un lote nuevo espera a tener sus relaciones: si no, aparecería un bloque suelto que luego se fusiona.
+      const listo = (code: string) => cubiertos.has(code) || (this.porRevisar.get(code) ?? 3) >= 3;
+      const visibles = summaries.filter((s) => conocidos.has(s.traceabilityId) || listo(s.traceabilityId));
+
+      // Desde aquí no hay esperas: la pantalla se actualiza una sola vez.
+      this.lotes.update((list) => conservandoOrden(list, visibles.map((s) => {
+        const actual = list.find((l) => l.id === s.traceabilityId);
+        const nuevo = this.remember({ ...this.batchDetails.get(s.id), ...s, companyId: this.session.empresaId()! } as A.ApiBatch);
+        if (!actual || !this.esPropio(actual)) return nuevo;
+        return { ...actual, fase: nuevo.fase, calidad: nuevo.calidad, productoFinal: nuevo.productoFinal,
+          qualityHold: s.qualityHold ?? actual.qualityHold, cantidadKg: nuevo.cantidadKg ?? actual.cantidadKg, nombre: s.name ?? actual.nombre };
+      })));
+      this.procesos.update((list) => conservandoOrden(list, processes.map((p) => {
+        const actual = list.find((x) => x.id === p.id);
+        return { ...this.process(p), evidencias: actual?.evidencias ?? [], sharedMachineName: actual?.sharedMachineName };
+      })));
+      this.transferencias.set(transfers.map((t) => this.transfer(t)));
+      if (calidad) this.aplicarCalidad(calidad);
+      for (const [code, linaje] of linajes) this.aplicarLinaje(code, linaje, true);
+      for (const code of [...this.porRevisar.keys()]) if (listo(code)) this.porRevisar.delete(code);
+      // Ningún lote ya mostrado debe volver a activar el indicador de carga.
+      this.lotesConLinaje.update((previous) => new Set([...previous, ...visibles.map((s) => s.traceabilityId)]));
+      this.actualizadoEn.set(Date.now());
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.actualizando.set(false);
+    }
   }
   /** Pide las relaciones que faltan de los lotes propios, para no mostrar una genealogía partida. */
   completarGenealogia(): Promise<void> {
@@ -1360,12 +1476,18 @@ export class StoreService {
   }
   private async refreshQuality() {
     const token = this.session.token();
-    const [controls, failures, batches] = await Promise.all([
+    const datos = await this.consultarCalidad();
+    if (token !== this.session.token()) return;
+    this.aplicarCalidad(datos);
+  }
+  private consultarCalidad() {
+    return Promise.all([
       this.api.all<A.ApiQualityControl>('/quality/controls'),
       this.api.all<A.ApiQualityFailure>('/quality/failures'),
       this.api.all<{ batchId: string; qualityStatus: string; qualityHold: boolean }>('/quality/batches'),
     ]);
-    if (token !== this.session.token()) return;
+  }
+  private aplicarCalidad([controls, failures, batches]: Awaited<ReturnType<StoreService['consultarCalidad']>>) {
     this.lotes.update(lots => lots.map(lot => {
       const state = batches.find(b => this.batchCode(b.batchId) === lot.id);
       return state ? { ...lot, calidad: this.reverse(C.CALIDAD_API, state.qualityStatus), qualityHold: state.qualityHold } : lot;
