@@ -30,3 +30,17 @@ INICIO_SOCIO.md
 *.iml
 
 frontend/capturas-ui*/
+
+# Carga del servidor: la configuración real y los archivos de credenciales no se versionan.
+scripts/aws/*.json
+!scripts/aws/seed-demo-servidor.ejemplo.json
+**/seed-demo-servidor*.json
+!**/seed-demo-servidor.ejemplo.json
+**/seed-config*.json
+**/*credenciales*.json
+**/*credenciales*.txt
+**/*credenciales*.csv
+**/*credentials*.json
+**/*credentials*.txt
+**/*credentials*.csv
+**/cuentas*.json
